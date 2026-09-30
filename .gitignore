@@ -41,3 +41,17 @@ Thumbs.db
 build/
 dist/
 *.egg-info/
+*.spec
+Amigo.exe
+build.log
+build_status.txt
+
+# Dados locais gerados pelo programa (histórico real de execuções)
+historico.json
+
+# Cópias de segurança e arquivos temporários locais
+backup_interface_anterior/
+debug_log.txt
+py_probe.txt
+*.tgz
+Amigo.exe.antigo
