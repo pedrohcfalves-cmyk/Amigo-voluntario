@@ -10,7 +10,7 @@ import unittest
 
 from unittest import mock
 
-from amigo import colunas, config_io, execucao, log, relatorio
+from amigo import colunas, config_io, execucao, historico_git, log, relatorio
 
 
 class TesteIsolado(unittest.TestCase):
@@ -25,6 +25,7 @@ class TesteIsolado(unittest.TestCase):
         relatorio.HISTORICO_PATH = os.path.join(self._pasta, "historico.json")
         colunas.aplicar_colunas(dict(colunas.COLUNAS_PADRAO))
         execucao.finalizar_execucao()
+        historico_git.ATIVO = False  # nenhum teste faz commit de verdade no Git
         # Mensagens das automações não poluem a saída dos testes.
         self._silencio = mock.patch.object(log, "_imprimir", lambda _texto: None)
         self._silencio.start()

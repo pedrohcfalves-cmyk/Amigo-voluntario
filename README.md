@@ -37,7 +37,10 @@ Automate Desktop), usando:
 - ✅ **Testes automáticos** (`rodar_testes.bat`), com um "SIGEF de mentira"
   que confere CE, NL, PP, OB, simulação, Parar e a virada de ano sem abrir o
   SIGEF nem o Excel.
-- 🗂 Projeto versionado em **Git**.
+- 🗂 Projeto versionado em **Git**. O `historico.json` (base do Relatório e
+  das Estatísticas) também: depois de cada automação o programa grava um
+  commit só desse arquivo, em segundo plano (sem Git instalado, ele só
+  segue normalmente). Nada é enviado para a internet sozinho.
 
 ## O que o sistema automatiza
 
@@ -109,6 +112,7 @@ Amigo/
     ├── navegador.py            # utilidades genéricas do Playwright
     ├── utils.py                # formatação de CPF, valores, documentos
     ├── relatorio.py            # histórico de execuções (historico.json) - aba "Relatório"
+    ├── historico_git.py        # commit automático do historico.json no Git
     ├── estatisticas.py         # tempo economizado x tempo manual, projeção de escala - aba "Estatísticas"
     ├── lancamento_manual.py    # CE -> NL -> PP -> OB com dados digitados, sem planilha - aba "Lançamento Manual"
     ├── menu.py                 # menu principal e execução das automações (terminal)

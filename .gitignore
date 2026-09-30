@@ -39,15 +39,17 @@ Thumbs.db
 
 # Empacotamento / build
 build/
-dist/
+# dist/ fica fora, MENOS o historico.json que o Amigo.exe grava ali.
+dist/*
+!dist/historico.json
 *.egg-info/
 *.spec
 Amigo.exe
 build.log
 build_status.txt
 
-# Dados locais gerados pelo programa (histórico real de execuções)
-historico.json
+# historico.json (Relatório/Estatísticas) é VERSIONADO de propósito: o
+# programa faz um commit só dele depois de cada automação (amigo/historico_git.py).
 
 # Cópias de segurança e arquivos temporários locais
 backup_interface_anterior/

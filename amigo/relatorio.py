@@ -22,6 +22,7 @@ from datetime import datetime
 from typing import List, Optional
 
 from .config_io import BASE_DIR
+from .historico_git import guardar_historico_no_git
 from .log import log_erro
 
 HISTORICO_PATH = os.path.join(BASE_DIR, "historico.json")
@@ -93,6 +94,13 @@ def registrar_execucao(
         "detalhe": detalhe or "",
     })
     _salvar_historico(historico)
+    # Versiona o historico.json no Git (em segundo plano; se não houver
+    # Git ou repositório, não faz nada - ver amigo/historico_git.py).
+    guardar_historico_no_git(
+        HISTORICO_PATH,
+        f"Histórico: {programa} em {inicio.strftime('%d/%m/%Y %H:%M')} "
+        f"({int(processados or 0)} de {int(total_linhas or 0)} linha(s))",
+    )
 
 
 def historico_completo() -> List[dict]:
