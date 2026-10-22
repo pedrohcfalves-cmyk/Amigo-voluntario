@@ -449,5 +449,16 @@
     "total_linhas": 140,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "Cancelar NL",
+    "categoria": "NL",
+    "inicio": "2026-10-22T13:02:06",
+    "fim": "2026-10-22T13:02:32",
+    "duracao_segundos": 26,
+    "processados": 0,
+    "total_linhas": 140,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
