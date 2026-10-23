@@ -526,5 +526,16 @@
     "total_linhas": 88,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "CE",
+    "categoria": "CE",
+    "inicio": "2026-10-23T13:10:03",
+    "fim": "2026-10-23T13:11:03",
+    "duracao_segundos": 61,
+    "processados": 13,
+    "total_linhas": 596,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
