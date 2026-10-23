@@ -581,5 +581,16 @@
     "total_linhas": 504,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "NL",
+    "categoria": "NL",
+    "inicio": "2026-10-23T14:14:32",
+    "fim": "2026-10-23T15:07:15",
+    "duracao_segundos": 3163,
+    "processados": 533,
+    "total_linhas": 596,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
