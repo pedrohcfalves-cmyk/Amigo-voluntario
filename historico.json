@@ -702,5 +702,16 @@
     "total_linhas": 2388,
     "sucesso": true,
     "detalhe": "7 OB(s) gerada(s)"
+  },
+  {
+    "programa": "PP Ordem Cronológica",
+    "categoria": "PP",
+    "inicio": "2026-10-23T17:11:30",
+    "fim": "2026-10-23T23:36:23",
+    "duracao_segundos": 23093,
+    "processados": 614,
+    "total_linhas": 2484,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
