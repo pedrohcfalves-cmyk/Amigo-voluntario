@@ -1208,5 +1208,16 @@
     "total_linhas": 54,
     "sucesso": true,
     "detalhe": "2 OB(s) gerada(s)"
+  },
+  {
+    "programa": "PP Ordem Cronológica",
+    "categoria": "PP",
+    "inicio": "2026-10-26T15:53:53",
+    "fim": "2026-10-26T15:54:03",
+    "duracao_segundos": 10,
+    "processados": 0,
+    "total_linhas": 347,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
