@@ -735,5 +735,27 @@
     "total_linhas": 964,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "Raspar PP",
+    "categoria": "PP",
+    "inicio": "2026-10-26T10:56:07",
+    "fim": "2026-10-26T10:58:59",
+    "duracao_segundos": 173,
+    "processados": 6,
+    "total_linhas": 942,
+    "sucesso": true,
+    "detalhe": ""
+  },
+  {
+    "programa": "PP Ordem Cronológica",
+    "categoria": "PP",
+    "inicio": "2026-10-26T11:03:16",
+    "fim": "2026-10-26T11:27:24",
+    "duracao_segundos": 1448,
+    "processados": 1,
+    "total_linhas": 846,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
