@@ -757,5 +757,16 @@
     "total_linhas": 846,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "Raspar PP",
+    "categoria": "PP",
+    "inicio": "2026-10-26T12:01:03",
+    "fim": "2026-10-26T13:34:40",
+    "duracao_segundos": 5618,
+    "processados": 604,
+    "total_linhas": 912,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
