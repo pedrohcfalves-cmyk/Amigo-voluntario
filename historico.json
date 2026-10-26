@@ -801,5 +801,16 @@
     "total_linhas": 2355,
     "sucesso": true,
     "detalhe": "5 OB(s) gerada(s)"
+  },
+  {
+    "programa": "Gerar OB",
+    "categoria": "OB",
+    "inicio": "2026-10-26T14:13:57",
+    "fim": "2026-10-26T14:14:30",
+    "duracao_segundos": 33,
+    "processados": 0,
+    "total_linhas": 2204,
+    "sucesso": true,
+    "detalhe": "0 OB(s) gerada(s)"
   }
 ]
