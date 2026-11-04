@@ -1813,5 +1813,16 @@
     "total_linhas": 95,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "PP Ordem Cronológica",
+    "categoria": "PP",
+    "inicio": "2026-11-04T16:53:50",
+    "fim": "2026-11-04T17:19:22",
+    "duracao_segundos": 1531,
+    "processados": 85,
+    "total_linhas": 95,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
