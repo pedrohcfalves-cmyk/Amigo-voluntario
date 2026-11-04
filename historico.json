@@ -1318,5 +1318,16 @@
     "total_linhas": 2,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "Cancelar CE",
+    "categoria": "CE",
+    "inicio": "2026-11-04T09:31:05",
+    "fim": "2026-11-04T09:31:39",
+    "duracao_segundos": 35,
+    "processados": 0,
+    "total_linhas": 2,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
