@@ -1428,5 +1428,16 @@
     "total_linhas": 29,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "CE",
+    "categoria": "CE",
+    "inicio": "2026-11-04T10:33:45",
+    "fim": "2026-11-04T10:40:00",
+    "duracao_segundos": 375,
+    "processados": 108,
+    "total_linhas": 110,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
