@@ -1373,5 +1373,16 @@
     "total_linhas": 57,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "PP",
+    "categoria": "PP",
+    "inicio": "2026-11-04T10:08:32",
+    "fim": "2026-11-04T10:08:46",
+    "duracao_segundos": 14,
+    "processados": 0,
+    "total_linhas": 8,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
