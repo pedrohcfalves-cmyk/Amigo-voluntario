@@ -1791,5 +1791,16 @@
     "total_linhas": 115,
     "sucesso": true,
     "detalhe": "3 OB(s) gerada(s)"
+  },
+  {
+    "programa": "PP",
+    "categoria": "PP",
+    "inicio": "2026-11-04T16:51:10",
+    "fim": "2026-11-04T16:51:36",
+    "duracao_segundos": 26,
+    "processados": 0,
+    "total_linhas": 95,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
