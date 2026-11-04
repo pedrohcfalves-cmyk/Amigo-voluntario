@@ -1307,5 +1307,16 @@
     "total_linhas": 2,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "Raspar CE",
+    "categoria": "CE",
+    "inicio": "2026-11-04T09:30:28",
+    "fim": "2026-11-04T09:30:38",
+    "duracao_segundos": 11,
+    "processados": 2,
+    "total_linhas": 2,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
