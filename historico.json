@@ -1483,5 +1483,16 @@
     "total_linhas": 3,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "NL",
+    "categoria": "NL",
+    "inicio": "2026-11-04T11:27:43",
+    "fim": "2026-11-04T11:28:59",
+    "duracao_segundos": 76,
+    "processados": 3,
+    "total_linhas": 4,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
