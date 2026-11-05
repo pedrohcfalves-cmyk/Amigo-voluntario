@@ -1846,5 +1846,16 @@
     "total_linhas": 1999,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "CE",
+    "categoria": "CE",
+    "inicio": "2026-11-05T09:42:30",
+    "fim": "2026-11-05T11:50:10",
+    "duracao_segundos": 7660,
+    "processados": 1956,
+    "total_linhas": 1999,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
