@@ -1835,5 +1835,16 @@
     "total_linhas": 95,
     "sucesso": true,
     "detalhe": "3 OB(s) gerada(s)"
+  },
+  {
+    "programa": "CE",
+    "categoria": "CE",
+    "inicio": "2026-11-05T09:41:50",
+    "fim": "2026-11-05T09:41:55",
+    "duracao_segundos": 5,
+    "processados": 0,
+    "total_linhas": 1999,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
