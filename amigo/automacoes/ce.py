@@ -9,13 +9,13 @@ from ..constantes import (
     URL_CE_SIGEF, MARCADOR_URL_CE, URL_RASPAR_CE_SIGEF, MARCADOR_URL_RASPAR_CE,
     TIMEOUT_PADRAO_SIGEF, ano_do_exercicio, url_do_exercicio,
 )
-from ..execucao import em_simulacao, informar_progresso, linha_em_execucao, parar_antes_da_linha
+from ..execucao import em_simulacao, informar_progresso, linha_em_execucao, parar_antes_da_linha, pular_linha
 from ..observacoes import montar_observacao
-from ..excel import obter_celula, salvar_valor_gerado
+from ..excel import atualizar_status, obter_celula, salvar_valor_gerado
 from ..log import log_info, log_sucesso, log_erro, log_aviso
 from ..navegador import (
-    conectar_e_obter_pagina_sigef, aguardar_pagina_estavel, aguardar_campo_com_valor_por_id,
-    abrir_popup,
+    pausa_polling, conectar_e_obter_pagina_sigef, aguardar_pagina_estavel, aguardar_campo_com_valor_por_id,
+    abrir_popup, aguardar_pagina_ociosa,
 )
 from ..playwright_compat import sync_playwright, Page, BrowserContext
 from ..utils import formatar_cpf, formatar_valor_br, formatar_valor_centavos, obter_numero_mes_referencia
@@ -28,9 +28,12 @@ def _preencher_campos_fixos_ce(page: "Page", config: dict) -> None:
     """
     mes_referencia = config.get("mes_referencia", "")
     data = config.get("data", "")
+    # "Número Documento" tem parâmetro próprio; vazio = o mês referência, como era antes.
+    # O mês referência continua indo para o Mês de competência e para as observações.
+    numero_documento = str(config.get("numero_documento") or "").strip() or mes_referencia
 
     page.locator("#txtCdGestao_SIGEFPesquisa").fill("00001")
-    page.locator("#txtNuDocumento").fill(mes_referencia)
+    page.locator("#txtNuDocumento").fill(numero_documento)
     page.locator("#chkFlAtestadoRecSouResp").check()
     # Texto padrão ou o personalizado nos Parâmetros (ver amigo.observacoes).
     page.locator("#txtDeObservacao").fill(montar_observacao("ce", config))
@@ -55,7 +58,8 @@ def _aguardar_resultado_ou_erro_grade(resultado_grade, mensagem_erro,
     mensagem de erro apareceu (e permaneceu) ou se o timeout total
     expirar sem nenhum dos dois sinais.
     """
-    prazo = time.monotonic() + (timeout_ms / 1000)
+    inicio = time.monotonic()
+    prazo = inicio + (timeout_ms / 1000)
 
     while time.monotonic() < prazo:
         if resultado_grade.count() > 0:
@@ -73,7 +77,7 @@ def _aguardar_resultado_ou_erro_grade(resultado_grade, mensagem_erro,
                 return True
             if mensagem_erro.first.is_visible():
                 return False
-        time.sleep(0.15)
+        pausa_polling(inicio)
 
     return resultado_grade.count() > 0
 
@@ -126,9 +130,45 @@ def _selecionar_credor_por_cpf(
         page.bring_to_front()
         return False
 
-    resultado_grade.first.click()
+    try:
+        resultado_grade.first.click()
+    except Exception as erro:
+        # Clicar no credor fecha o popup no meio do clique: o Playwright acusa
+        # "Target page ... has been closed", mas o credor já foi devolvido à
+        # tela (mesmo caso do domicílio na PP). Só é erro se o popup continua.
+        if not (popup.is_closed() or "has been closed" in str(erro)):
+            raise
     page.bring_to_front()
     return True
+
+
+def _aguardar_ce_gerada(page: "Page", campo_ce_gerada, timeout_ms: int = None):
+    """
+    Depois do "Incluir": espera o SIGEF devolver o número da CE no campo, ou
+    uma mensagem de erro. Devolve (numero, erro) - os dois vazios se o prazo
+    acabou sem resposta.
+
+    Antes o número era lido logo depois do clique: às vezes vinha o campo
+    ainda vazio, a CE ficava gravada como '' na planilha (contando como
+    feita) e a linha seguinte começava com a tela ainda recarregando
+    ("Target page, context or browser has been closed").
+    """
+    mensagem_erro = page.locator("td.SIGEFMensagemErro").first
+    inicio = time.monotonic()
+    prazo = inicio + ((timeout_ms or TIMEOUT_PADRAO_SIGEF) / 1000)
+    while time.monotonic() < prazo:
+        try:
+            numero = campo_ce_gerada.input_value().strip()
+            if numero:
+                return numero, ""
+            if mensagem_erro.is_visible():
+                texto = mensagem_erro.inner_text().strip()
+                if texto:  # a célula da mensagem existe vazia na tela
+                    return "", texto
+        except Exception:
+            pass  # recarga em curso
+        pausa_polling(inicio)
+    return "", ""
 
 
 def _selecionar_empenho_por_numero(page: "Page", context: "BrowserContext", numero_empenho: str) -> bool:
@@ -234,6 +274,8 @@ def ce(dados, config=None, worksheet=None):
         for indice, linha in enumerate(dados):
             if parar_antes_da_linha(linha_inicial + indice):
                 break
+            if pular_linha(linha_inicial + indice, obter_celula(linha, colunas.COL_CE_GERADA - 1), "CE"):
+                continue  # já feita (ou fora das linhas a refazer): nem abre o SIGEF
             with linha_em_execucao("CE", worksheet, linha_inicial + indice, colunas.COL_CE_GERADA, indice + 1, len(dados)) as execucao_linha:
                 numero_linha = linha_inicial + indice
                 cpf = obter_celula(linha, colunas.COL_CE_CPF)
@@ -264,8 +306,25 @@ def ce(dados, config=None, worksheet=None):
 
                     botao_incluir.click()
 
-                    # Captura a CE gerada e salva na coluna I da mesma linha.
-                    ce_gerada = campo_ce_gerada.input_value()
+                    # Captura a CE gerada (esperando o SIGEF responder) e salva
+                    # na coluna I da mesma linha.
+                    ce_gerada, erro_sigef = _aguardar_ce_gerada(page, campo_ce_gerada)
+                    if not ce_gerada:
+                        if erro_sigef:
+                            log_erro(f"Linha {numero_linha}: SIGEF recusou gerar a CE - {erro_sigef}")
+                            texto = f"NÃO GERADA: {erro_sigef}"
+                        else:
+                            log_erro(
+                                f"Linha {numero_linha}: o SIGEF não devolveu o número da CE do CPF {cpf}. "
+                                f"Confira no SIGEF se ela foi gerada ANTES de rodar esta linha de novo "
+                                f"(senão sai CE em dobro)."
+                            )
+                            texto = f"CONFIRA NO SIGEF: sem número da CE após Incluir (CPF {formatar_cpf(cpf)})"
+                        atualizar_status(worksheet, numero_linha, colunas.COL_CE_GERADA, texto)
+                        aguardar_pagina_ociosa(page)  # a próxima linha não começa com a tela recarregando
+                        campo_valor.fill("")
+                        continue
+
                     log_sucesso(f"Linha {numero_linha}: CE '{ce_gerada}' gerada para o CPF {cpf}.")
                     salvar_valor_gerado(worksheet, numero_linha, colunas.COL_CE_GERADA, ce_gerada, rotulo="CE")
 

@@ -10,7 +10,7 @@ import unittest
 
 from unittest import mock
 
-from amigo import colunas, config_io, execucao, historico_git, log, relatorio
+from amigo import colunas, config_io, execucao, historico_git, log, navegador, relatorio
 
 
 class TesteIsolado(unittest.TestCase):
@@ -29,11 +29,14 @@ class TesteIsolado(unittest.TestCase):
         # Mensagens das automações não poluem a saída dos testes.
         self._silencio = mock.patch.object(log, "_imprimir", lambda _texto: None)
         self._silencio.start()
+        self._sem_calma = mock.patch.object(navegador, "_aguardar_calma", lambda *_a, **_k: True)
+        self._sem_calma.start()
 
     def tearDown(self):
+        execucao.finalizar_execucao()
+        self._sem_calma.stop()
         self._silencio.stop()
         config_io.CONFIG_PATH = self._config_original
         relatorio.HISTORICO_PATH = self._historico_original
         colunas.aplicar_colunas(dict(colunas.COLUNAS_PADRAO))
-        execucao.finalizar_execucao()
         shutil.rmtree(self._pasta, ignore_errors=True)

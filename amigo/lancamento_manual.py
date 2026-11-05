@@ -37,6 +37,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Callable, Dict, List, Optional, Tuple
 
+from . import cancelar_nl as cancelar_nl_params
 from . import colunas
 from .constantes import REGEX_DOCUMENTO_OB, REGEX_DOCUMENTO_PP
 from .execucao import eh_simulado
@@ -447,6 +448,10 @@ def _montar_linha(item: dict) -> list:
     Os documentos já gerados (quando a pessoa está continuando de onde
     parou) entram nas mesmas colunas que a etapa seguinte lê.
     """
+    if item.get("tipo") == "cancelamento":
+        return _montar_linha_cancelamento(item)
+    if item.get("tipo") == "cancelamento_ce":
+        return _montar_linha_cancelamento_ce(item)
     linha = [""] * colunas.COL_ULTIMA_LEITURA
     linha[colunas.COL_CE_CPF] = item["cpf"]
     linha[colunas.COL_NL_NE] = item["ne"]
@@ -467,6 +472,10 @@ def _montar_linha(item: dict) -> list:
 # A CADEIA CE -> NL -> PP -> OB (1 pessoa)
 # ==============================================================================
 
+ETAPA_CANCELAR_NL = "CANCELAR_NL"
+ETAPA_CANCELAR_CE = "CANCELAR_CE"
+
+
 def _funcoes_das_etapas():
     """Import tardio: as automações puxam o Playwright, que só é preciso
     quando o usuário realmente manda rodar (e assim os testes deste
@@ -477,6 +486,8 @@ def _funcoes_das_etapas():
 
 def _coluna_de_saida(etapa: str) -> int:
     return {
+        ETAPA_CANCELAR_NL: colunas.COL_CANCELAR_NL_RESULTADO,
+        ETAPA_CANCELAR_CE: colunas.COL_CANCELAR_CE_RESULTADO,
         "CE": colunas.COL_CE_GERADA,
         "NL": colunas.COL_NL_GERADA,
         "PP": colunas.COL_PP_GERADA,
@@ -490,6 +501,12 @@ def _etapa_deu_certo(etapa: str, retorno, valor: str) -> bool:
     falham - por isso o valor gravado também é conferido."""
     if not valor:
         return False
+    if etapa == ETAPA_CANCELAR_CE:
+        processados = retorno if isinstance(retorno, int) else 0
+        return processados >= 1 and bool(re.fullmatch(r"CE \S+ cancelada", valor))
+    if etapa == ETAPA_CANCELAR_NL:
+        processados = retorno if isinstance(retorno, int) else 0
+        return processados >= 1 and bool(re.fullmatch(r"NL \S+ cancelada \(motivo \d+\)", valor))
     if etapa == "OB":
         return isinstance(retorno, tuple) and retorno[0] >= 1 and bool(REGEX_DOCUMENTO_OB.fullmatch(valor))
     processados = retorno if isinstance(retorno, int) else 0
@@ -642,3 +659,190 @@ def texto_resultados(itens: List[Tuple[int, dict]]) -> str:
             item["ce"] or "-", item["nl"] or "-", item["pp"] or "-", item["ob"] or "-", situacao,
         ]))
     return "\n".join(linhas)
+
+
+# ==============================================================================
+# CANCELAR NL (1 NL, sem planilha)
+# ==============================================================================
+# Fora da cadeia CE -> NL -> PP -> OB: cancela UMA NL que já existe no SIGEF,
+# a partir da CE, da NL e do valor digitados (ou trazidos de uma pessoa da
+# tabela de resultados). Roda a MESMA automação "Cancelar NL" da planilha,
+# com uma planilha virtual de 1 linha - e nada é gravado em lugar nenhum.
+
+CAMPOS_CANCELAMENTO = ["ce", "nl", "valor"]
+
+
+def _padronizar_documento(sigla: str, nome: str, texto) -> Tuple[str, str]:
+    """
+    Aceita "2026CE000123", "2026 CE 123", "CE123" ou só "123" (e o mesmo
+    para NL). Com o ano, guarda "AAAA" + sigla + 6 números; sem o ano, só os
+    números - a automação pesquisa pelo número, sem o prefixo.
+    """
+    limpo = _limpar(texto).replace(".", "").replace("-", "").replace("/", "")
+    if not limpo:
+        raise ValueError(f"Digite o número da {nome}.")
+    busca = re.fullmatch(rf"(?:(\d{{4}}){sigla}|{sigla})?(\d+)", limpo)
+    if not busca:
+        raise ValueError(
+            f"Use só números, com ou sem o ano e o '{sigla}' na frente (ex: 2026{sigla}001234 ou 1234)."
+        )
+    ano, numero = busca.group(1), busca.group(2)
+    if len(numero) > 6:
+        raise ValueError(
+            f"O número da {nome} tem mais de 6 números. Se você digitou o ano junto, "
+            f"coloque '{sigla}' entre o ano e o número (ex: 2026{sigla}001234)."
+        )
+    numero = numero.zfill(6)
+    if int(numero) == 0:
+        raise ValueError(f"O número da {nome} não pode ser zero.")
+    valor = f"{ano}{sigla}{numero}" if ano else numero
+    return valor, valor
+
+
+def padronizar_ce(texto) -> Tuple[str, str]:
+    return _padronizar_documento("CE", "CE", texto)
+
+
+def padronizar_nl(texto) -> Tuple[str, str]:
+    return _padronizar_documento("NL", "NL", texto)
+
+
+PADRONIZADORES_CANCELAMENTO: Dict[str, Callable[[str], Tuple[str, str]]] = {
+    "ce": padronizar_ce,
+    "nl": padronizar_nl,
+    "valor": padronizar_valor,
+}
+
+
+def montar_item_cancelamento(textos: Dict[str, str]) -> Tuple[Optional[dict], Dict[str, str]]:
+    """Padroniza CE, NL e valor digitados. Devolve (item, erros) como
+    `montar_item`: `item` é None se algum campo tiver erro."""
+    item = {"tipo": "cancelamento", "exibicao": {}}
+    erros = {}
+    for campo in CAMPOS_CANCELAMENTO:
+        try:
+            valor, exibicao = PADRONIZADORES_CANCELAMENTO[campo](textos.get(campo, ""))
+            item[campo] = valor
+            item["exibicao"][campo] = exibicao
+        except ValueError as erro:
+            erros[campo] = str(erro)
+    if erros:
+        return None, erros
+    item.update({"situacao": "pendente", "motivo": "", "resultado": ""})
+    return item, {}
+
+
+def _montar_linha_cancelamento(item: dict) -> list:
+    """A "linha da planilha" do cancelamento, nas colunas configuradas AGORA
+    em "Colunas Retráteis": CE, NL a cancelar e valor."""
+    linha = [""] * colunas.COL_ULTIMA_LEITURA
+    linha[colunas.COL_NL_CE] = item["ce"]
+    linha[colunas.COL_PP_NL] = item["nl"]
+    linha[colunas.COL_CE_VALOR] = item["valor"]
+    return linha
+
+
+def config_para_cancelamento(config: dict, parametros: Dict[str, str], motivo: str, observacao: str) -> dict:
+    """Cópia da configuração para o cancelamento sem planilha: Mês referência
+    e Processo (usados nas marcações {mes}/{processo} da observação) vêm dos
+    parâmetros desta aba; o motivo e a observação são os escolhidos no
+    quadro do cancelamento. A configuração original não é alterada."""
+    copia = config_para_lancamento_manual(config, parametros)
+    copia[cancelar_nl_params.CHAVE_MOTIVO] = motivo
+    copia[cancelar_nl_params.CHAVE_OBSERVACAO] = observacao
+    return copia
+
+
+def _funcao_cancelar_nl():
+    """Import tardio (ver `_funcoes_das_etapas`)."""
+    from .automacoes import cancelar_nl
+    return cancelar_nl
+
+
+def executar_cancelamento(item: dict, numero_item: int, config: dict, funcao=None) -> dict:
+    """
+    Cancela a NL de `item` no SIGEF com a automação "Cancelar NL". Atualiza e
+    devolve o próprio `item`: "situacao" = "cancelada" / "simulado" /
+    "parou"; "resultado" com o texto gravado pela automação; "motivo" com o
+    porquê, quando não cancelou.
+    """
+    funcao = funcao or _funcao_cancelar_nl()
+    item.update({"situacao": "andamento", "motivo": "", "resultado": ""})
+    nl = item["exibicao"]["nl"]
+    log_info(f"Cancelamento {numero_item}: cancelando a NL {nl} (CE {item['exibicao']['ce']})...")
+
+    ok, texto, motivo = _rodar_etapa(ETAPA_CANCELAR_NL, funcao, item, numero_item, config)
+    if ok == "simulado":
+        item.update({
+            "situacao": "simulado", "resultado": texto,
+            "motivo": "Simulação: a NL foi conferida e o motivo escolhido, mas parou antes de cancelar.",
+        })
+        log_sucesso(f"Cancelamento {numero_item}: {item['motivo']}")
+    elif ok:
+        item.update({"situacao": "cancelada", "resultado": texto})
+        log_sucesso(f"Cancelamento {numero_item}: {texto}.")
+    else:
+        item.update({"situacao": "parou", "motivo": motivo})
+        log_erro(f"Cancelamento {numero_item}: a NL {nl} NÃO foi cancelada. Motivo: {motivo}")
+    return item
+
+
+# ==============================================================================
+# CANCELAR CE (apagar 1 CE, sem planilha)
+# ==============================================================================
+# Também fora da cadeia: apaga (cancela o saldo de) UMA CE que já existe no
+# SIGEF, a partir do número digitado (ou trazido da tabela de resultados).
+# Roda a MESMA automação "Cancelar CE" da planilha, com uma planilha virtual.
+
+def montar_item_cancelamento_ce(textos: Dict[str, str]) -> Tuple[Optional[dict], Dict[str, str]]:
+    """Padroniza a CE digitada. Devolve (item, erros) como `montar_item`."""
+    try:
+        valor, exibicao = padronizar_ce(textos.get("ce", ""))
+    except ValueError as erro:
+        return None, {"ce": str(erro)}
+    return {
+        "tipo": "cancelamento_ce", "ce": valor, "exibicao": {"ce": exibicao},
+        "situacao": "pendente", "motivo": "", "resultado": "",
+    }, {}
+
+
+def _montar_linha_cancelamento_ce(item: dict) -> list:
+    """A "linha da planilha" do cancelamento de CE: só a CE, na coluna
+    configurada AGORA em "Colunas Retráteis"."""
+    linha = [""] * colunas.COL_ULTIMA_LEITURA
+    linha[colunas.COL_NL_CE] = item["ce"]
+    return linha
+
+
+def _funcao_cancelar_ce():
+    """Import tardio (ver `_funcoes_das_etapas`)."""
+    from .automacoes import cancelar_ce
+    return cancelar_ce
+
+
+def executar_cancelamento_ce(item: dict, numero_item: int, config: dict, funcao=None) -> dict:
+    """
+    Apaga a CE de `item` no SIGEF com a automação "Cancelar CE". Atualiza e
+    devolve o próprio `item`: "situacao" = "cancelada" / "simulado" /
+    "parou"; "resultado" com o texto gravado pela automação; "motivo" com o
+    porquê, quando não apagou.
+    """
+    funcao = funcao or _funcao_cancelar_ce()
+    item.update({"situacao": "andamento", "motivo": "", "resultado": ""})
+    ce = item["exibicao"]["ce"]
+    log_info(f"Cancelamento de CE {numero_item}: apagando a CE {ce}...")
+
+    ok, texto, motivo = _rodar_etapa(ETAPA_CANCELAR_CE, funcao, item, numero_item, config)
+    if ok == "simulado":
+        item.update({
+            "situacao": "simulado", "resultado": texto,
+            "motivo": "Simulação: a CE foi encontrada e a caixa marcada, mas parou antes de confirmar.",
+        })
+        log_sucesso(f"Cancelamento de CE {numero_item}: {item['motivo']}")
+    elif ok:
+        item.update({"situacao": "cancelada", "resultado": texto})
+        log_sucesso(f"Cancelamento de CE {numero_item}: {texto}.")
+    else:
+        item.update({"situacao": "parou", "motivo": motivo})
+        log_erro(f"Cancelamento de CE {numero_item}: a CE {ce} NÃO foi apagada. Motivo: {motivo}")
+    return item

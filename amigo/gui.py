@@ -26,7 +26,7 @@ from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 
 from . import __version__
-from . import execucao
+from . import diagnostico, execucao
 from .automacoes import PROGRAMAS
 from .colunas import (
     CAMPOS_COLUNAS_AVANCADAS,
@@ -37,21 +37,29 @@ from .colunas import (
     _detectar_colisoes,
     aplicar_colunas,
 )
-from .config import carregar_configuracoes
+from .config import LIMITE_NUMERO_DOCUMENTO, carregar_configuracoes
 from .constantes import ano_do_exercicio
 from .config_io import salvar_configuracoes
+from . import cancelar_nl as cancelar_nl_cfg
+from . import ordem_cronologica as ordem_cron
 from .estatisticas import (
     CATEGORIAS_ESTATISTICAS,
     calcular_estatisticas,
     obter_tempos_manuais,
     salvar_tempos_manuais,
 )
-from .excel import conectar_planilha, ler_dados
+from .excel import conectar_planilha, ler_dados, listar_abas, listar_planilhas_abertas, recarregar_dados
 from .lancamento_manual import (
     ETAPAS,
     NOMES_ETAPAS,
+    PADRONIZADORES_CANCELAMENTO,
+    config_para_cancelamento,
     executar_cadeia,
+    executar_cancelamento,
+    executar_cancelamento_ce,
     montar_item,
+    montar_item_cancelamento,
+    montar_item_cancelamento_ce,
     padronizar_campo,
     CHAVE_CONFIG_PARAMETROS_MANUAL,
     aviso_mes_referencia,
@@ -62,6 +70,7 @@ from .lancamento_manual import (
     texto_resultados,
 )
 from .log import adicionar_ouvinte, log_aviso, log_erro, log_info, log_sucesso, remover_ouvinte
+from .navegador import abrir_chrome_depuracao
 from .observacoes import (
     CHAVES_CONFIG_OBSERVACAO,
     LIMITE_AVISO_CARACTERES,
@@ -83,9 +92,9 @@ from .setup_dependencias import instalar_dependencias, verificar_pendencias
 # nomes de amigo.automacoes.PROGRAMAS, só organizados por etapa da cadeia
 # CE -> NL -> PP -> Raspar contas -> OB.
 GRUPOS_AUTOMACOES = [
-    ("CE - Despesa Certificada", [1, 2]),
-    ("NL - Nota de Lançamento", [3, 4]),
-    ("PP - Preparação de Pagamento", [5, 6]),
+    ("CE - Despesa Certificada", [1, 2, 13]),
+    ("NL - Nota de Lançamento", [3, 4, 12]),
+    ("PP - Preparação de Pagamento", [5, 6, 11]),
     ("Conferir contas (Raspar contas)", [7]),
     ("OB - Ordem Bancária", [8, 9, 10]),
 ]
@@ -93,9 +102,9 @@ GRUPOS_AUTOMACOES = [
 # Frase curta embaixo do título de cada etapa (o que ela faz, em
 # português simples) - na mesma ordem de GRUPOS_AUTOMACOES.
 DESCRICOES_GRUPOS_AUTOMACOES = {
-    "CE - Despesa Certificada": "Lança a despesa de cada pessoa no SIGEF e anota o número da CE na planilha.",
-    "NL - Nota de Lançamento": "Liquida a despesa (usa a CE já anotada) e anota o número da NL.",
-    "PP - Preparação de Pagamento": "Prepara o pagamento (usa a CE e a NL) conferindo banco, agência e conta.",
+    "CE - Despesa Certificada": "Lança a despesa de cada pessoa no SIGEF e anota o número da CE na planilha. O \"Apagar CE\" cancela a CE já anotada na planilha (a célula da CE não é apagada: o resultado vai para a coluna de resultado do Apagar CE).",
+    "NL - Nota de Lançamento": "Liquida a despesa (usa a CE já anotada) e anota o número da NL. O \"Cancelar NL\" cancela a NL já anotada (motivo e observação nos Parâmetros).",
+    "PP - Preparação de Pagamento": "Prepara o pagamento (usa a CE e a NL) conferindo banco, agência e conta. A versão \"Ordem Cronológica\" justifica a quebra da ordem (motivo e texto nos Parâmetros).",
     "Conferir contas (Raspar contas)": "Confere se o banco, a agência e a conta do SIGEF são os mesmos da planilha.",
     "OB - Ordem Bancária": "Gera a Ordem Bancária, juntando até 30 pessoas em cada OB.",
 }
@@ -109,6 +118,9 @@ BOTOES_AUTOMACOES = {
     3: ("▶  Fazer NL", "Liquida cada despesa usando a CE anotada na planilha, e anota o número da NL."),
     4: ("🔎  Buscar NL já feita", "Use quando a NL JÁ foi gerada: só procura o número dela no SIGEF e anota na planilha."),
     5: ("▶  Fazer PP", "Prepara o pagamento usando a CE e a NL da planilha. Se o SIGEF recusar, o motivo é anotado no lugar do número."),
+    13: ("🗑  Apagar CE", "Apaga a CE anotada em cada linha da planilha (cancela o saldo da despesa certificada). Se o SIGEF não achar a CE ou recusar, nada é apagado e o motivo vai para a coluna de resultado do Apagar CE."),
+    12: ("🚫  Cancelar NL", "Cancela a NL de cada linha usando a CE, a NL e o valor da planilha. Só cancela se a NL e o valor líquido no SIGEF conferirem; o resultado vai para a coluna de resultado do Cancelar NL. Motivo e observação: Parâmetros > Cancelar NL."),
+    11: ("▶  Fazer PP (Ordem Cronológica)", "Igual à Fazer PP, mas pelo caminho \"Obedece Ordem Cronológica\": justifica a quebra da ordem com o motivo, a Data e o texto definidos em Parâmetros > PP Ordem Cronológica e, antes de confirmar, preenche a aba REINF (natureza do rendimento dos Parâmetros e motivo de não retenção do IRRF 9)."),
     6: ("🔎  Buscar PP já feita", "Use quando a PP JÁ foi gerada: só procura o número dela e confere CE, NL e valor."),
     7: ("🔎  Conferir contas", "Confere banco, agência e conta gravados no SIGEF e escreve 'Igual' ou 'Diferente' na planilha."),
     8: ("▶  Gerar OB", "Gera as Ordens Bancárias em lotes de até 30 pessoas e anota o número da OB de cada uma."),
@@ -127,6 +139,14 @@ CAMPOS_TELA_MANUAL = [
     ("conta", "💳  Conta", "Ex: 74.508-1 - com ou sem ponto e traço"),
 ]
 TITULOS_CAMPOS_MANUAL = {campo: titulo for campo, titulo, _dica in CAMPOS_TELA_MANUAL}
+
+# Campos do cancelamento de NL (Sem planilha): (campo, título, exemplo).
+CAMPOS_TELA_CANCELAMENTO = [
+    ("ce", "📄  CE da NL", "Ex: 2026CE000111 - ou só o número: 111"),
+    ("nl", "🧾  NL a cancelar", "Ex: 2026NL131514 - ou só o número: 131514"),
+    ("valor", "💰  Valor líquido da NL", "Ex: 5000 = R$ 5.000,00  •  1400,50 = R$ 1.400,50"),
+]
+TITULOS_CAMPOS_CANCELAMENTO = {campo: titulo for campo, titulo, _dica in CAMPOS_TELA_CANCELAMENTO}
 
 # Parâmetros próprios da aba "Lançamento Manual" - os mesmos 3 da aba
 # "Parâmetros" (mesmos exemplos), mas guardados separados.
@@ -460,6 +480,19 @@ def _estilizar_caixa_texto(caixa: tk.Text) -> None:
     )
 
 
+def _estilizar_lista(lista: tk.Listbox) -> None:
+    """Aplica o tema a um `tk.Listbox` (widget "cru" do Tk, como o `tk.Text`)."""
+    lista.configure(
+        background=COR_CAMPO, foreground=COR_TEXTO, selectbackground=COR_AZUL,
+        selectforeground=COR_TEXTO, font=FONTE_TEXTO, relief="flat", borderwidth=0,
+        highlightthickness=1, highlightbackground=COR_BORDA, highlightcolor=COR_AZUL_CLARO,
+    )
+
+
+def _mesmo_caminho(caminho_a: str, caminho_b: str) -> bool:
+    return os.path.normcase(os.path.abspath(str(caminho_a))) == os.path.normcase(os.path.abspath(str(caminho_b)))
+
+
 def _criar_area_rolavel(aba_pai, fundo: str = None, margens=(40, 28, 40, 32), estilo_conteudo: str = "TFrame"):
     """
     Cria, dentro de `aba_pai`, uma área com rolagem vertical e devolve o
@@ -778,6 +811,7 @@ class AplicativoAmigo:
 
         self.fila_log = queue.Queue()
         self.vars_parametros = {}
+        self.retornos_parametros = {}
         self.vars_colunas = {}
         self.entradas_colunas = {}
         self.botoes_automacao = {}
@@ -795,6 +829,14 @@ class AplicativoAmigo:
         self.itens_manual_pendentes = []    # [(número da pessoa, item)] - ainda não lançados
         self.itens_manual_resultados = {}   # {número da pessoa: item} - já passaram pela cadeia
         self.contador_manual = 0
+        self.vars_cancelamento = {}          # Cancelar NL sem planilha: CE, NL, valor
+        self.entradas_cancelamento = {}
+        self.retornos_cancelamento = {}
+        self.contador_cancelamento_manual = 0
+        self.vars_apagar_ce = {}             # Apagar CE sem planilha: só a CE
+        self.entradas_apagar_ce = {}
+        self.retornos_apagar_ce = {}
+        self.contador_apagar_ce_manual = 0
         self.parar_manual = threading.Event()
         self._manual_rodando = False
 
@@ -891,7 +933,7 @@ class AplicativoAmigo:
         ("", "inicio", "🏠   Início", "Tela inicial: escolha o que você quer fazer."),
         ("TRABALHAR", "automacoes", "🤖   Com planilha", "Rodar as automações lendo a planilha do Excel."),
         ("TRABALHAR", "manual", "✍   Sem planilha", "Digitar os dados de cada pessoa e lançar CE → NL → PP → OB."),
-        ("CONFIGURAR", "parametros", "⚙   Parâmetros", "Data, processo, mês e qual planilha usar."),
+        ("CONFIGURAR", "parametros", "⚙   Parâmetros", "Data, processo, mês e textos usados nas automações."),
         ("CONFIGURAR", "colunas", "🧱   Colunas", "Em qual coluna do Excel está cada informação."),
         ("ACOMPANHAR", "estatisticas", "📊   Estatísticas", "Quanto tempo a automação já economizou."),
         ("ACOMPANHAR", "relatorio", "📅   Relatório", "Quantos documentos foram feitos em cada mês."),
@@ -997,11 +1039,17 @@ class AplicativoAmigo:
         _ajustar_cartoes(self.root)
 
         adicionar_ouvinte(self._receber_log)
+        diagnostico.iniciar_monitor()  # diagnóstico geral em segundo plano (apaga o que passa de 1 dia)
         self.root.protocol("WM_DELETE_WINDOW", self._ao_fechar)
         # Roda do mouse: 1 ouvinte para o programa inteiro (ver `_rolar_com_mouse`).
         self.root.bind_all("<MouseWheel>", self._rolar_com_mouse)
         self.root.bind_all("<Button-4>", self._rolar_com_mouse)   # Linux
         self.root.bind_all("<Button-5>", self._rolar_com_mouse)   # Linux
+        # Em cima de uma caixa de seleção (Combobox), a roda trocava a opção sem
+        # querer: agora ela rola a tela, como no resto do programa. Para trocar
+        # a opção, é clicar e escolher na lista (que continua rolando normal).
+        for sequencia in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.root.bind_class("TCombobox", sequencia, self._rolar_sem_trocar_opcao)
         # Progresso "linha X de Y" das automações (vem da thread da automação).
         execucao.adicionar_ouvinte_progresso(lambda atual, total: self.fila_log.put(("progresso", atual, total)))
         self._atualizar_status_lateral()
@@ -1012,6 +1060,10 @@ class AplicativoAmigo:
             pass
 
         log_info("Interface gráfica pronta.")
+
+    def _rolar_sem_trocar_opcao(self, evento):
+        self._rolar_com_mouse(evento)
+        return "break"  # não deixa o Combobox trocar a opção (nem rolar 2x pelo bind_all)
 
     def _rolar_com_mouse(self, evento):
         """
@@ -1070,6 +1122,8 @@ class AplicativoAmigo:
             self._atualizar_estatisticas()
         elif chave == "relatorio":
             self._atualizar_relatorio()
+        elif chave == "automacoes":
+            self._atualizar_lista_planilhas()  # detecta as planilhas abertas no Excel
 
     def _ao_mudar_simulacao(self):
         """Mostra/esconde a faixa amarela e avisa no painel."""
@@ -1265,6 +1319,28 @@ class AplicativoAmigo:
                 command=lambda d=destino: self._mostrar_pagina(d),
             ).pack(anchor="w")
 
+        # ---- Navegador do SIGEF (Chrome em modo debug) ----
+        cartao_chrome = Cartao(conteudo, text="🌐  Navegador do SIGEF")
+        cartao_chrome.pack(fill="x", pady=(0, 22))
+        ttk.Label(
+            cartao_chrome,
+            text="Antes de lançar, abra o Chrome do Amigo e entre no SIGEF com a sua conta e senha. "
+                 "O programa usa esse mesmo Chrome para fazer as etapas - deixe-o aberto.",
+            style="Instrucao.TLabel", wraplength=900, justify="left",
+        ).pack(anchor="w")
+        linha_chrome = ttk.Frame(cartao_chrome)
+        linha_chrome.pack(fill="x", pady=(14, 0))
+        self.botao_chrome = ttk.Button(
+            linha_chrome, text="🌐  Abrir Chrome (SIGEF)", style="Principal.TButton",
+            command=self._abrir_chrome_debug,
+        )
+        self.botao_chrome.pack(side="left")
+        Dica(self.botao_chrome,
+             "Abre o Google Chrome em modo debug (o que o programa precisa) já na página de login do "
+             "SIGEF. Se ele já estiver aberto, só abre o SIGEF numa aba nova.")
+        self.rotulo_chrome = ttk.Label(linha_chrome, text="", style="Dica.TLabel", wraplength=640, justify="left")
+        self.rotulo_chrome.pack(side="left", padx=(18, 0))
+
         resumo = ttk.Frame(conteudo)
         resumo.pack(fill="x", pady=(0, 22))
         self.rotulos_inicio = {}
@@ -1292,6 +1368,25 @@ class AplicativoAmigo:
                  "tela, o botão \"❓ Como usar\" (no canto de cima) mostra o passo a passo.",
             style="Instrucao.TLabel", wraplength=900, justify="left",
         ).pack(anchor="w")
+
+    def _abrir_chrome_debug(self):
+        """Botão da tela Início: abre o Chrome em modo debug no portal do SIGEF."""
+        self.botao_chrome.config(state="disabled")
+        _mostrar_retorno_campo(self.rotulo_chrome, "dica", "Abrindo o Chrome...")
+
+        def tarefa():
+            try:
+                deu_certo, mensagem = abrir_chrome_depuracao()
+            except Exception as erro:
+                deu_certo, mensagem = False, f"Não foi possível abrir o Chrome: {erro}"
+
+            def concluir():
+                self.botao_chrome.config(state="normal")
+                _mostrar_retorno_campo(self.rotulo_chrome, "ok" if deu_certo else "erro", mensagem)
+                (log_sucesso if deu_certo else log_erro)(mensagem)
+            self.root.after(0, concluir)
+
+        threading.Thread(target=tarefa, daemon=True).start()
 
     def _atualizar_inicio(self):
         if not getattr(self, "rotulos_inicio", None):
@@ -1343,12 +1438,17 @@ class AplicativoAmigo:
         _criar_cabecalho_aba(
             conteudo,
             "🤖  Lançar com a planilha",
-            "Conecte a planilha do Excel e clique nas etapas na ordem, de cima para baixo. "
+            "Escolha a planilha do Excel, conecte e clique nas etapas na ordem, de cima para baixo. "
             "Os números gerados vão direto para a planilha.",
             passos=[
-                "Confira na tela ⚙ Parâmetros a data, o processo, o mês e qual é a planilha.",
-                "Deixe o navegador do SIGEF aberto e com o login feito.",
-                "Clique em \"🔌 Conectar planilha\" e espere aparecer ✅ em verde.",
+                "Confira na tela ⚙ Parâmetros a data, o processo e o mês.",
+                "Em \"Planilha do Excel\", clique na planilha das pessoas (ela aparece na lista se "
+                "estiver aberta no Excel; senão use \"Procurar arquivo\"), na aba onde estão os dados, "
+                "e diga em qual linha está a primeira pessoa (\"Linha inicial\").",
+                "Na tela 🏠 Início, clique em \"🌐 Abrir Chrome (SIGEF)\", entre com sua conta e senha "
+                "e deixe esse Chrome aberto.",
+                "Clique em \"🔌 Conectar planilha\" e espere aparecer ✅ em verde. (Só na primeira vez: "
+                "depois, o programa relê a planilha sozinho antes de cada etapa.)",
                 "Clique nas etapas uma de cada vez, nesta ordem: CE → NL → PP → Conferir contas → OB. "
                 "Espere cada uma terminar antes de clicar na próxima.",
                 "Acompanhe o quadro \"Andamento\" e as mensagens lá embaixo. Passe o mouse em cima "
@@ -1356,6 +1456,9 @@ class AplicativoAmigo:
             ],
             ajuda_aberta=False,
         )
+
+        # ---- Escolha da planilha (planilha, aba e linha inicial) ----
+        self._montar_cartao_planilha(conteudo)
 
         # ---- Planilha ----
         # Planilha e Andamento lado a lado: as 2 coisas que a pessoa olha o
@@ -1376,8 +1479,9 @@ class AplicativoAmigo:
             command=self._conectar_e_ler,
         )
         botao_conectar.pack(anchor="w")
-        Dica(botao_conectar, "Abre (ou reaproveita, se já estiver aberta) a planilha escolhida na tela "
-                             "⚙ Parâmetros e lê as linhas a partir da \"Linha inicial\".")
+        Dica(botao_conectar, "Grava a escolha de planilha, aba e linha inicial do quadro acima, abre (ou "
+                             "reaproveita, se já estiver aberta) a planilha e lê as linhas a partir da "
+                             "\"Linha inicial\".")
         self.botao_conectar = botao_conectar
 
         # ---- Painel de andamento (barra de progresso das automações) ----
@@ -1404,6 +1508,16 @@ class AplicativoAmigo:
         Dica(self.botao_parar_automacao,
              "A linha que está sendo feita agora termina normalmente (nada fica pela metade) e a "
              "automação para antes da próxima. Na OB, para entre um lote e outro.")
+        self._ultimas_falhas = (None, "", {})  # (nº da automação, nome, {linha: motivo})
+        self.botao_refazer_erros = ttk.Button(
+            frame_progresso, text="🔁  Refazer as linhas com erro", state="disabled",
+            command=self._refazer_linhas_com_erro,
+        )
+        self.botao_refazer_erros.pack(anchor="w", pady=(8, 0))
+        Dica(self.botao_refazer_erros,
+             "Roda de novo a última automação SÓ nas linhas que deram erro nela. As outras nem abrem "
+             "o SIGEF. O resultado vai para a planilha como sempre; se der erro de novo, o programa "
+             "mostra a causa de cada linha.")
 
         for indice, (titulo, numeros) in enumerate(GRUPOS_AUTOMACOES):
             grupo = Cartao(conteudo, text=f"{NUMEROS_CIRCULADOS[indice]}  {titulo}", padding=12)
@@ -1482,7 +1596,28 @@ class AplicativoAmigo:
                 style="Erro.TLabel",
             )
 
+    def _salvar_planilha_escolhida(self) -> bool:
+        """Grava no config a planilha, a aba e a linha inicial do quadro
+        "Planilha do Excel". False (com aviso na tela) se algo está errado."""
+        linha = self.vars_parametros["linha_inicial"].get().strip()
+        if linha and not (linha.isdigit() and int(linha) >= 1):
+            messagebox.showerror("Amigo", "A \"Linha inicial\" precisa ser só um número (ex: 37).")
+            return False
+        caminho = self.vars_parametros["caminho_planilha"].get().strip().strip('"')
+        if not caminho:
+            messagebox.showinfo("Amigo", "Escolha a planilha na lista (ou use \"Procurar arquivo\") antes de conectar.")
+            return False
+        self.config["caminho_planilha"] = caminho
+        self.config["aba_planilha"] = self.vars_parametros["aba_planilha"].get().strip()
+        if linha:
+            self.config["linha_inicial"] = int(linha)
+        salvar_configuracoes(self.config)
+        self._atualizar_inicio()
+        return True
+
     def _conectar_e_ler(self):
+        if not self._salvar_planilha_escolhida():
+            return
         self.botao_conectar.config(state="disabled")
         self._definir_botoes_automacao(False)
         threading.Thread(target=self._conectar_e_ler_em_segundo_plano, daemon=True).start()
@@ -1523,7 +1658,39 @@ class AplicativoAmigo:
                 log_erro(linha)
             self.root.after(0, lambda: self.botao_conectar.config(state="normal"))
 
-    def _executar_automacao(self, numero: int):
+    def _refazer_linhas_com_erro(self):
+        numero, _nome, falhas = self._ultimas_falhas
+        if numero is None or not falhas:
+            return
+        self._executar_automacao(numero, linhas_alvo=set(falhas))
+
+    def _mostrar_falhas(self, numero: int, nome: str, falhas: dict, refazendo: bool):
+        """Depois de cada automação: lista no painel as linhas com erro e a causa
+        de cada uma, e libera o botão "Refazer" para elas. Se era um "Refazer" e
+        ainda sobrou erro, avisa numa janela com as causas."""
+        self._ultimas_falhas = (numero, nome, falhas)
+        if not falhas:
+            self.botao_refazer_erros.config(state="disabled", text="🔁  Refazer as linhas com erro")
+            if refazendo:
+                log_sucesso(f"🔁 Refazer '{nome}': todas as linhas que tinham dado erro agora deram certo.")
+            return
+        causas = [f"Linha {linha}: {execucao.causa_para_usuario(motivo)}" for linha, motivo in sorted(falhas.items())]
+        log_aviso(f"{len(falhas)} linha(s) com erro em '{nome}' (dá para refazer só elas no botão 🔁):")
+        for causa in causas:
+            log_aviso(f"    {causa}")
+        self.botao_refazer_erros.config(
+            state="normal", text=f"🔁  Refazer as {len(falhas)} linha(s) com erro ({nome})",
+        )
+        if refazendo:
+            mostradas = "\n\n".join(causas[:12])
+            resto = f"\n\n... e mais {len(causas) - 12} (veja as mensagens do painel)." if len(causas) > 12 else ""
+            messagebox.showwarning(
+                "Amigo",
+                f"Refazendo '{nome}', {len(falhas)} linha(s) deram erro de novo. "
+                f"O que deu certo já está na planilha. Causa de cada uma:\n\n{mostradas}{resto}",
+            )
+
+    def _executar_automacao(self, numero: int, linhas_alvo=None):
         nome, funcao = PROGRAMAS[numero]
         if self.dados is None or self.worksheet is None:
             messagebox.showinfo("Amigo", "Conecte a planilha e leia os dados primeiro.")
@@ -1531,6 +1698,27 @@ class AplicativoAmigo:
         if self.automacao_em_andamento:
             messagebox.showinfo("Amigo", "Espere a automação que já está rodando terminar.")
             return
+        if numero == 11:
+            # PP Ordem Cronológica: sem motivo, texto e data não adianta começar.
+            erros_ordem_cron = ordem_cron.validar_parametros(self.config)
+            if erros_ordem_cron:
+                messagebox.showwarning(
+                    "Amigo",
+                    "Antes de usar a PP Ordem Cronológica, ajuste:\n\n"
+                    + "\n".join(f"- {erro}" for erro in erros_ordem_cron),
+                )
+                return
+
+        if numero == 12:
+            # Cancelar NL: o motivo precisa ser um código válido.
+            erros_cancelar_nl = cancelar_nl_cfg.validar_parametros(self.config)
+            if erros_cancelar_nl:
+                messagebox.showwarning(
+                    "Amigo",
+                    "Antes de usar o Cancelar NL, ajuste:\n\n"
+                    + "\n".join(f"- {erro}" for erro in erros_cancelar_nl),
+                )
+                return
 
         simulacao = self.var_simulacao.get()
         if simulacao:
@@ -1543,12 +1731,20 @@ class AplicativoAmigo:
         else:
             pergunta = (
                 f"Executar a automação '{nome}' agora?\n\nIsso vai interagir com o navegador e "
-                "com a planilha em tempo real, gerando documentos DE VERDADE no SIGEF."
+                "com a planilha em tempo real, "
+                + ("CANCELANDO as NL da planilha DE VERDADE no SIGEF." if numero == 12
+                   else "APAGANDO as CE da planilha DE VERDADE no SIGEF." if numero == 13
+                   else "gerando documentos DE VERDADE no SIGEF.")
             )
+        if linhas_alvo:
+            lista = ", ".join(str(l) for l in sorted(linhas_alvo)[:15]) + (" ..." if len(linhas_alvo) > 15 else "")
+            pergunta = (f"🔁 Refazer só as {len(linhas_alvo)} linha(s) que deram erro "
+                        f"(linhas {lista}). As outras linhas nem abrem o SIGEF.\n\n" + pergunta)
         if not messagebox.askyesno("Amigo", pergunta):
             return
 
-        execucao.iniciar_execucao(simulacao=simulacao)
+        execucao.iniciar_execucao(simulacao=simulacao, linhas_alvo=linhas_alvo)
+        self.botao_refazer_erros.config(state="disabled")
         self._nome_automacao_atual = nome
         self.automacao_em_andamento = True
         self._atualizar_botoes_manual()
@@ -1564,7 +1760,26 @@ class AplicativoAmigo:
             processados = 0
             detalhe = None
             inicio = datetime.now()
+            atualizada = False
             try:
+                # A planilha é relida A CADA automação: assim a etapa seguinte já
+                # enxerga o que a anterior acabou de gravar (CE, NL, PP...), sem
+                # precisar clicar em "Conectar planilha" de novo. Se a conexão
+                # caiu ou a planilha escolhida mudou, reconecta sozinho.
+                worksheet_atual, dados_atuais = recarregar_dados(self.worksheet, self.config)
+                if worksheet_atual is None or not dados_atuais:
+                    log_erro(
+                        "Não consegui atualizar os dados da planilha, por isso a automação NÃO foi "
+                        "executada (para não usar dados antigos). Confira se o Excel está aberto, sem "
+                        "nenhuma célula em edição, e clique em \"Conectar planilha\"."
+                    )
+                    return
+                self.worksheet, self.dados = worksheet_atual, dados_atuais
+                atualizada = True
+                log_info(
+                    f"Planilha atualizada: {len(dados_atuais)} linha(s) lida(s), a partir da linha "
+                    f"{self.config.get('linha_inicial', 2)}."
+                )
                 resultado = funcao(self.dados, self.config, self.worksheet)
                 # A maioria das automações devolve só a quantidade
                 # processada (int); "Gerar OB" devolve uma tupla
@@ -1584,6 +1799,7 @@ class AplicativoAmigo:
             finally:
                 fim = datetime.now()
                 parou = execucao.parada_pedida()
+                falhas = execucao.falhas()
                 execucao.finalizar_execucao()
                 # O registro do histórico NUNCA pode derrubar a automação
                 # que acabou de rodar (ela já terminou nesse ponto, mas o
@@ -1593,6 +1809,8 @@ class AplicativoAmigo:
                 # nas Estatísticas (senão distorceria o tempo economizado).
                 if simulacao:
                     log_info("Simulação não entra no Relatório nem nas Estatísticas.")
+                elif not atualizada:
+                    pass  # a automação nem começou (planilha sem dados): nada a registrar
                 else:
                     try:
                         registrar_execucao(
@@ -1607,9 +1825,18 @@ class AplicativoAmigo:
                     self.automacao_em_andamento = False
                     self._atualizar_botoes_manual()
                     self._atualizar_status_lateral()
+                    if self.dados is not None:
+                        _configurar(
+                            self.rotulo_status_planilha,
+                            text=f"✅  Planilha conectada: {len(self.dados)} linha(s) lida(s), a partir da "
+                                 f"linha {self.config.get('linha_inicial', 2)}. Ela é relida sozinha antes "
+                                 f"de cada etapa.",
+                            style="Sucesso.TLabel",
+                        )
                     self._definir_botoes_automacao(True)
                     self.botao_conectar.config(state="normal")
                     self._parar_progresso_automacao(sucesso, parou=parou, simulacao=simulacao)
+                    self._mostrar_falhas(numero, nome, falhas, refazendo=bool(linhas_alvo))
                     self._atualizar_relatorio()
                     self._atualizar_estatisticas()
                 self.root.after(0, reabilitar)
@@ -1940,6 +2167,114 @@ class AplicativoAmigo:
         Dica(self.botao_limpar_resultados_manual, "Tira os resultados da tela. Como eles não ficam salvos, "
                                                   "copie antes!")
 
+        # ---- ⑥ Cancelar uma NL ----
+        frame_cancelar = Cartao(conteudo, text="⑥  Cancelar uma NL", padding=14)
+        frame_cancelar.pack(fill="x", pady=(0, 22))
+        ttk.Label(
+            frame_cancelar,
+            text="Cancela UMA NL que já existe no SIGEF (não faz parte do CE → NL → PP → OB). "
+                 "O programa só cancela se a NL e o valor líquido no SIGEF forem iguais aos que você "
+                 "digitar aqui. O Mês referência e o Processo usados na observação são os do quadro ① "
+                 "desta tela.",
+            style="Dica.TLabel", wraplength=980, justify="left",
+        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
+        for indice, (campo, titulo, dica) in enumerate(CAMPOS_TELA_CANCELAMENTO):
+            var = tk.StringVar()
+            entrada, retorno = self._montar_campo(frame_cancelar, 1, indice, titulo, dica, var)
+            var.trace_add("write", lambda *_args, c=campo: self._conferir_campo_cancelamento(c))
+            self.vars_cancelamento[campo] = var
+            self.entradas_cancelamento[campo] = entrada
+            self.retornos_cancelamento[campo] = (retorno, dica)
+
+        area_motivo = ttk.Frame(frame_cancelar)
+        area_motivo.grid(row=2, column=0, columnspan=3, sticky="we", pady=(12, 0))
+        self.bloco_cancelar_nl_manual = self._montar_bloco_cancelar_nl(
+            area_motivo,
+            self.config.get(cancelar_nl_cfg.CHAVE_MOTIVO),
+            self.config.get(cancelar_nl_cfg.CHAVE_OBSERVACAO),
+            lambda: self._conferir_bloco_cancelamento_manual(),
+        )
+        self._conferir_bloco_cancelamento_manual()
+
+        botoes_cancelar = ttk.Frame(frame_cancelar)
+        botoes_cancelar.grid(row=3, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        self.botao_cancelar_manual = ttk.Button(
+            botoes_cancelar, text="🚫  Cancelar esta NL", style="Principal.TButton",
+            command=self._cancelar_nl_manual,
+        )
+        self.botao_cancelar_manual.pack(side="left")
+        Dica(self.botao_cancelar_manual, "Cancela DE VERDADE a NL no SIGEF (com o modo simulação ligado, só "
+                                         "confere e para antes de cancelar).")
+        self.botao_usar_pessoa_cancelamento = ttk.Button(
+            botoes_cancelar, text="📥  Usar a pessoa selecionada em Resultados",
+            command=self._usar_pessoa_no_cancelamento,
+        )
+        self.botao_usar_pessoa_cancelamento.pack(side="left", padx=(10, 0))
+        Dica(self.botao_usar_pessoa_cancelamento, "Clique antes numa pessoa da tabela ⑤ Resultados: a CE, a NL "
+                                                  "e o valor dela são copiados para os campos acima.")
+        ttk.Button(
+            botoes_cancelar, text="🧹  Limpar campos", command=self._limpar_formulario_cancelamento,
+        ).pack(side="left", padx=(10, 0))
+
+        self.rotulo_andamento_cancelamento = ttk.Label(
+            frame_cancelar, text="", style="Instrucao.TLabel", wraplength=980, justify="left",
+        )
+        self.rotulo_andamento_cancelamento.grid(row=4, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        quadro_tabela = ttk.Frame(frame_cancelar)
+        quadro_tabela.grid(row=5, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        self.tabela_cancelamentos_manual = self._criar_tabela_manual(quadro_tabela, [
+            ("numero", "Nº", 50), ("ce", "CE", 150), ("nl", "NL", 150), ("valor", "Valor", 130),
+            ("situacao", "Situação", 330),
+        ])
+
+        # ---- ⑦ Apagar uma CE ----
+        frame_apagar_ce = Cartao(conteudo, text="⑦  Apagar uma CE", padding=14)
+        frame_apagar_ce.pack(fill="x", pady=(0, 22))
+        ttk.Label(
+            frame_apagar_ce,
+            text="Apaga UMA CE que já existe no SIGEF (cancela o saldo da despesa certificada). Se o SIGEF não achar a CE ou "
+                 "recusar, nada é apagado e o motivo aparece aqui.",
+            style="Dica.TLabel", wraplength=980, justify="left",
+        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
+        var_ce_apagar = tk.StringVar()
+        entrada_ce, retorno_ce = self._montar_campo(
+            frame_apagar_ce, 1, 0, "📄  CE a apagar", "Ex: 2026CE000111 - ou só o número: 111", var_ce_apagar,
+        )
+        var_ce_apagar.trace_add("write", lambda *_args: self._conferir_campo_apagar_ce())
+        self.vars_apagar_ce["ce"] = var_ce_apagar
+        self.entradas_apagar_ce["ce"] = entrada_ce
+        self.retornos_apagar_ce["ce"] = (retorno_ce, "Ex: 2026CE000111 - ou só o número: 111")
+
+        botoes_apagar_ce = ttk.Frame(frame_apagar_ce)
+        botoes_apagar_ce.grid(row=2, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        self.botao_apagar_ce_manual = ttk.Button(
+            botoes_apagar_ce, text="🗑  Apagar esta CE", style="Principal.TButton",
+            command=self._apagar_ce_manual,
+        )
+        self.botao_apagar_ce_manual.pack(side="left")
+        Dica(self.botao_apagar_ce_manual, "Apaga DE VERDADE a CE no SIGEF (com o modo simulação ligado, só "
+                                          "confere e para antes de confirmar).")
+        self.botao_usar_pessoa_apagar_ce = ttk.Button(
+            botoes_apagar_ce, text="📥  Usar a pessoa selecionada em Resultados",
+            command=self._usar_pessoa_no_apagar_ce,
+        )
+        self.botao_usar_pessoa_apagar_ce.pack(side="left", padx=(10, 0))
+        Dica(self.botao_usar_pessoa_apagar_ce, "Clique antes numa pessoa da tabela ⑤ Resultados: a CE dela "
+                                               "é copiada para o campo acima.")
+        ttk.Button(
+            botoes_apagar_ce, text="🧹  Limpar campo", command=self._limpar_formulario_apagar_ce,
+        ).pack(side="left", padx=(10, 0))
+
+        self.rotulo_andamento_apagar_ce = ttk.Label(
+            frame_apagar_ce, text="", style="Instrucao.TLabel", wraplength=980, justify="left",
+        )
+        self.rotulo_andamento_apagar_ce.grid(row=3, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        quadro_tabela_ce = ttk.Frame(frame_apagar_ce)
+        quadro_tabela_ce.grid(row=4, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        self.tabela_apagar_ce_manual = self._criar_tabela_manual(quadro_tabela_ce, [
+            ("numero", "Nº", 50), ("ce", "CE", 200), ("situacao", "Situação", 560),
+        ])
+
         self._atualizar_lista_manual()
 
     def _criar_tabela_manual(self, pai, colunas_tabela) -> ttk.Treeview:
@@ -1966,6 +2301,297 @@ class AplicativoAmigo:
         tabela.tag_configure("andamento", foreground=COR_AMARELO)
         return tabela
 
+    # ---- cancelar uma NL (sem planilha) ----
+    def _conferir_campo_cancelamento(self, campo: str):
+        """Retorno visual de CE, NL e valor do cancelamento (como nos outros campos)."""
+        rotulo, dica = self.retornos_cancelamento[campo]
+        texto = self.vars_cancelamento[campo].get()
+        if not texto.strip():
+            _mostrar_retorno_campo(rotulo, "dica", dica)
+            return
+        try:
+            _valor, exibicao = PADRONIZADORES_CANCELAMENTO[campo](texto)
+            _mostrar_retorno_campo(rotulo, "ok", f"Certo: {exibicao}")
+        except ValueError as erro:
+            _mostrar_retorno_campo(rotulo, "erro", str(erro))
+
+    def _conferir_bloco_cancelamento_manual(self):
+        bloco = getattr(self, "bloco_cancelar_nl_manual", None)
+        if bloco is None:
+            return
+        self._conferir_bloco_cancelar_nl(
+            bloco,
+            self.vars_parametros_manual["mes_referencia"].get(),
+            self.vars_parametros_manual["processo"].get(),
+        )
+
+    def _limpar_formulario_cancelamento(self):
+        for var in self.vars_cancelamento.values():
+            var.set("")
+        self.entradas_cancelamento["ce"].focus_set()
+
+    def _usar_pessoa_no_cancelamento(self):
+        selecao = self.tabela_resultados_manual.selection()
+        item = self.itens_manual_resultados.get(int(selecao[0])) if selecao else None
+        if item is None:
+            messagebox.showinfo("Amigo", "Clique primeiro numa pessoa da tabela \"⑤ Resultados\".")
+            return
+        if not item.get("ce") or not item.get("nl") or execucao.eh_simulado(item["ce"]) or execucao.eh_simulado(item["nl"]):
+            messagebox.showinfo(
+                "Amigo", "Esta pessoa ainda não tem uma CE e uma NL de verdade - não há NL para cancelar."
+            )
+            return
+        self.vars_cancelamento["ce"].set(item["ce"])
+        self.vars_cancelamento["nl"].set(item["nl"])
+        self.vars_cancelamento["valor"].set(item["valor"])
+
+    def _cancelar_nl_manual(self):
+        if self.automacao_em_andamento:
+            messagebox.showinfo("Amigo", "Espere a automação que já está rodando terminar.")
+            return
+        textos = {campo: var.get() for campo, var in self.vars_cancelamento.items()}
+        item, erros = montar_item_cancelamento(textos)
+        if erros:
+            linhas = [
+                f"- {TITULOS_CAMPOS_CANCELAMENTO[campo]}: {erros[campo]}"
+                for campo, _t, _d in CAMPOS_TELA_CANCELAMENTO if campo in erros
+            ]
+            messagebox.showwarning(
+                "Amigo", "Ainda tem campo para corrigir (aparece com ❗ embaixo dele):\n\n" + "\n".join(linhas),
+            )
+            primeiro = next(campo for campo, _t, _d in CAMPOS_TELA_CANCELAMENTO if campo in erros)
+            self.entradas_cancelamento[primeiro].focus_set()
+            return
+        motivo, observacao, erros_motivo = self._valores_bloco_cancelar_nl(self.bloco_cancelar_nl_manual)
+        if erros_motivo:
+            messagebox.showwarning("Amigo", "Corrija antes de cancelar:\n\n" + "\n".join(erros_motivo))
+            return
+
+        simulacao = self.var_simulacao.get()
+        if simulacao:
+            abertura = (
+                "🧪 SIMULAR o cancelamento da NL no SIGEF.\n\nO programa confere a NL e o valor, escolhe "
+                "o motivo e preenche a observação, mas PARA ANTES de cancelar - nada é cancelado.\n\n"
+            )
+        else:
+            abertura = "Vai CANCELAR DE VERDADE a NL abaixo no SIGEF (ambiente de produção).\n\n"
+        if not messagebox.askyesno(
+            "Amigo",
+            abertura +
+            f"CE: {item['exibicao']['ce']}\nNL: {item['exibicao']['nl']}\nValor: {item['exibicao']['valor']}\n"
+            f"Motivo: {cancelar_nl_cfg.rotulo_motivo(motivo, 80)}\n\n"
+            "O navegador do SIGEF precisa estar aberto e com o login feito. Não mexa nele enquanto o "
+            "programa trabalha.\n\nContinuar?",
+            icon="question" if simulacao else "warning",
+        ):
+            return
+
+        self.contador_cancelamento_manual += 1
+        numero = self.contador_cancelamento_manual
+        item["situacao"] = "andamento"
+        self._desenhar_cancelamento_manual(numero, item)
+
+        parametros = {
+            "mes_referencia": self.vars_parametros_manual["mes_referencia"].get().strip(),
+            "processo": self.vars_parametros_manual["processo"].get().strip(),
+        }
+        config_cancelamento = config_para_cancelamento(self.config, parametros, motivo, observacao)
+
+        execucao.iniciar_execucao(simulacao=simulacao)
+        self.automacao_em_andamento = True
+        self._manual_rodando = True
+        self._atualizar_status_lateral()
+        self._definir_botoes_automacao(False)
+        self._atualizar_botoes_manual()
+        _configurar(
+            self.rotulo_andamento_cancelamento,
+            text=f"⏳  Cancelando a NL {item['exibicao']['nl']}... Aguarde e não mexa no navegador.",
+            style="Subtitulo.TLabel",
+        )
+        threading.Thread(
+            target=self._rodar_cancelamento_manual, args=(numero, item, config_cancelamento), daemon=True
+        ).start()
+
+    def _rodar_cancelamento_manual(self, numero, item, config):
+        try:
+            executar_cancelamento(item, numero, config)
+        except Exception as erro:  # rede de segurança: nunca deixa a tela travada
+            item.update({"situacao": "parou", "motivo": f"Erro inesperado: {erro}"})
+            log_erro(f"Cancelamento {numero}: erro inesperado: {erro}")
+        self.root.after(0, lambda: self._finalizar_cancelamento_manual(numero, item))
+
+    def _finalizar_cancelamento_manual(self, numero, item):
+        simulacao = execucao.em_simulacao()
+        execucao.finalizar_execucao()
+        self.automacao_em_andamento = False
+        self._manual_rodando = False
+        self._atualizar_status_lateral()
+        if self.dados is not None and self.worksheet is not None:
+            self._definir_botoes_automacao(True)
+        self._desenhar_cancelamento_manual(numero, item)
+        self._atualizar_botoes_manual()
+
+        if item["situacao"] == "cancelada":
+            texto, estilo = f"🎉  {item['resultado']}.", "Sucesso.TLabel"
+        elif item["situacao"] == "simulado":
+            texto, estilo = f"🧪  {item['motivo']}", "Aviso.TLabel"
+        else:
+            texto, estilo = f"❗  A NL NÃO foi cancelada. Motivo: {item['motivo']}", "Erro.TLabel"
+        _configurar(self.rotulo_andamento_cancelamento, text=texto, style=estilo)
+        messagebox.showinfo("Amigo", texto + ("" if simulacao else "\n\nAnote: este resultado não fica salvo."))
+
+    def _desenhar_cancelamento_manual(self, numero, item):
+        situacao = item.get("situacao")
+        if situacao == "cancelada":
+            texto, marca = f"✅ {item['resultado']}", "concluido"
+        elif situacao == "simulado":
+            texto, marca = "🧪 Simulado: conferido, nada foi cancelado", "andamento"
+        elif situacao == "parou":
+            texto, marca = f"❗ Não cancelada: {item['motivo']}", "parou"
+        else:
+            texto, marca = "⏳ Cancelando...", "andamento"
+        exibicao = item["exibicao"]
+        valores = (numero, exibicao["ce"], exibicao["nl"], exibicao["valor"], texto)
+        tabela = self.tabela_cancelamentos_manual
+        iid = str(numero)
+        if tabela.exists(iid):
+            tabela.item(iid, values=valores, tags=(marca,))
+        else:
+            tabela.insert("", "end", iid=iid, values=valores, tags=(marca,))
+        tabela.see(iid)
+
+    # ---- apagar uma CE (sem planilha) ----
+    def _conferir_campo_apagar_ce(self):
+        """Retorno visual do campo da CE a apagar (como nos outros campos)."""
+        rotulo, dica = self.retornos_apagar_ce["ce"]
+        texto = self.vars_apagar_ce["ce"].get()
+        if not texto.strip():
+            _mostrar_retorno_campo(rotulo, "dica", dica)
+            return
+        try:
+            _valor, exibicao = PADRONIZADORES_CANCELAMENTO["ce"](texto)
+            _mostrar_retorno_campo(rotulo, "ok", f"Certo: {exibicao}")
+        except ValueError as erro:
+            _mostrar_retorno_campo(rotulo, "erro", str(erro))
+
+    def _limpar_formulario_apagar_ce(self):
+        self.vars_apagar_ce["ce"].set("")
+        self.entradas_apagar_ce["ce"].focus_set()
+
+    def _usar_pessoa_no_apagar_ce(self):
+        selecao = self.tabela_resultados_manual.selection()
+        item = self.itens_manual_resultados.get(int(selecao[0])) if selecao else None
+        if item is None:
+            messagebox.showinfo("Amigo", "Clique primeiro numa pessoa da tabela \"⑤ Resultados\".")
+            return
+        if not item.get("ce") or execucao.eh_simulado(item["ce"]):
+            messagebox.showinfo("Amigo", "Esta pessoa ainda não tem uma CE de verdade - não há CE para apagar.")
+            return
+        self.vars_apagar_ce["ce"].set(item["ce"])
+
+    def _apagar_ce_manual(self):
+        if self.automacao_em_andamento:
+            messagebox.showinfo("Amigo", "Espere a automação que já está rodando terminar.")
+            return
+        textos = {"ce": self.vars_apagar_ce["ce"].get()}
+        item, erros = montar_item_cancelamento_ce(textos)
+        if erros:
+            messagebox.showwarning(
+                "Amigo", "Corrija antes de apagar (aparece com ❗ embaixo do campo):\n\n- 📄  CE a apagar: " + erros["ce"],
+            )
+            self.entradas_apagar_ce["ce"].focus_set()
+            return
+
+        simulacao = self.var_simulacao.get()
+        if simulacao:
+            abertura = (
+                "🧪 SIMULAR a exclusão da CE no SIGEF.\n\nO programa pesquisa a CE e marca a caixa "
+                "\"Inativo\", mas PARA ANTES de confirmar - nada é apagado.\n\n"
+            )
+        else:
+            abertura = "Vai APAGAR DE VERDADE a CE abaixo no SIGEF (ambiente de produção).\n\n"
+        if not messagebox.askyesno(
+            "Amigo",
+            abertura + f"CE: {item['exibicao']['ce']}\n\n"
+            "O navegador do SIGEF precisa estar aberto e com o login feito. Não mexa nele enquanto o "
+            "programa trabalha.\n\nContinuar?",
+            icon="question" if simulacao else "warning",
+        ):
+            return
+
+        self.contador_apagar_ce_manual += 1
+        numero = self.contador_apagar_ce_manual
+        item["situacao"] = "andamento"
+        self._desenhar_apagar_ce_manual(numero, item)
+
+        parametros = {
+            "mes_referencia": self.vars_parametros_manual["mes_referencia"].get().strip(),
+            "processo": self.vars_parametros_manual["processo"].get().strip(),
+        }
+        config_apagar = config_para_lancamento_manual(self.config, parametros)
+
+        execucao.iniciar_execucao(simulacao=simulacao)
+        self.automacao_em_andamento = True
+        self._manual_rodando = True
+        self._atualizar_status_lateral()
+        self._definir_botoes_automacao(False)
+        self._atualizar_botoes_manual()
+        _configurar(
+            self.rotulo_andamento_apagar_ce,
+            text=f"⏳  Apagando a CE {item['exibicao']['ce']}... Aguarde e não mexa no navegador.",
+            style="Subtitulo.TLabel",
+        )
+        threading.Thread(
+            target=self._rodar_apagar_ce_manual, args=(numero, item, config_apagar), daemon=True
+        ).start()
+
+    def _rodar_apagar_ce_manual(self, numero, item, config):
+        try:
+            executar_cancelamento_ce(item, numero, config)
+        except Exception as erro:  # rede de segurança: nunca deixa a tela travada
+            item.update({"situacao": "parou", "motivo": f"Erro inesperado: {erro}"})
+            log_erro(f"Apagar CE {numero}: erro inesperado: {erro}")
+        self.root.after(0, lambda: self._finalizar_apagar_ce_manual(numero, item))
+
+    def _finalizar_apagar_ce_manual(self, numero, item):
+        simulacao = execucao.em_simulacao()
+        execucao.finalizar_execucao()
+        self.automacao_em_andamento = False
+        self._manual_rodando = False
+        self._atualizar_status_lateral()
+        if self.dados is not None and self.worksheet is not None:
+            self._definir_botoes_automacao(True)
+        self._desenhar_apagar_ce_manual(numero, item)
+        self._atualizar_botoes_manual()
+
+        if item["situacao"] == "cancelada":
+            texto, estilo = f"🎉  {item['resultado']}.", "Sucesso.TLabel"
+        elif item["situacao"] == "simulado":
+            texto, estilo = f"🧪  {item['motivo']}", "Aviso.TLabel"
+        else:
+            texto, estilo = f"❗  A CE NÃO foi apagada. Motivo: {item['motivo']}", "Erro.TLabel"
+        _configurar(self.rotulo_andamento_apagar_ce, text=texto, style=estilo)
+        messagebox.showinfo("Amigo", texto + ("" if simulacao else "\n\nAnote: este resultado não fica salvo."))
+
+    def _desenhar_apagar_ce_manual(self, numero, item):
+        situacao = item.get("situacao")
+        if situacao == "cancelada":
+            texto, marca = f"✅ {item['resultado']}", "concluido"
+        elif situacao == "simulado":
+            texto, marca = "🧪 Simulado: CE encontrada, nada foi apagado", "andamento"
+        elif situacao == "parou":
+            texto, marca = f"❗ Não apagada: {item['motivo']}", "parou"
+        else:
+            texto, marca = "⏳ Apagando...", "andamento"
+        valores = (numero, item["exibicao"]["ce"], texto)
+        tabela = self.tabela_apagar_ce_manual
+        iid = str(numero)
+        if tabela.exists(iid):
+            tabela.item(iid, values=valores, tags=(marca,))
+        else:
+            tabela.insert("", "end", iid=iid, values=valores, tags=(marca,))
+        tabela.see(iid)
+
     # ---- parâmetros deste lançamento ----
     def _conferir_parametros_manual(self):
         """Mesmo retorno visual dos campos da pessoa: exemplo (vazio),
@@ -1973,6 +2599,7 @@ class AplicativoAmigo:
         referência ainda ganha um lembrete amarelo quando não é o mês
         anterior ao da Data (a mesma regra da aba "Parâmetros")."""
         textos = {chave: var.get() for chave, var in self.vars_parametros_manual.items()}
+        self._conferir_bloco_cancelamento_manual()
         for tipo, controle in getattr(self, "observacoes_manual", {}).items():
             self._atualizar_observacao(
                 controle, tipo,
@@ -2225,6 +2852,12 @@ class AplicativoAmigo:
         for botao in (self.botao_corrigir_manual, self.botao_remover_manual, self.botao_esvaziar_manual):
             botao.config(state=estado(tem_pendentes))
         self.botao_copiar_manual.config(state=estado(tem_resultados))
+        if hasattr(self, "botao_cancelar_manual"):
+            self.botao_cancelar_manual.config(state=estado(not rodando))
+            self.botao_usar_pessoa_cancelamento.config(state=estado(tem_resultados and not rodando_aqui))
+        if hasattr(self, "botao_apagar_ce_manual"):
+            self.botao_apagar_ce_manual.config(state=estado(not rodando))
+            self.botao_usar_pessoa_apagar_ce.config(state=estado(tem_resultados and not rodando_aqui))
         self.botao_repetir_manual.config(state=estado(tem_resultados and not rodando_aqui))
         self.botao_limpar_resultados_manual.config(state=estado(tem_resultados and not rodando_aqui))
 
@@ -2545,18 +3178,16 @@ class AplicativoAmigo:
     # ------------------------------------------------------------------
     def _montar_aba_parametros(self):
         conteudo = _criar_area_rolavel(self.aba_parametros)
-        self.retornos_parametros = {}
 
         _criar_cabecalho_aba(
             conteudo,
             "⚙  Parâmetros da planilha",
             "Informações usadas quando você lança 🤖 com a planilha. Preencha e clique em "
-            "\"💾 Salvar parâmetros\". (O ✍ Sem planilha tem parâmetros próprios.)",
+            "\"💾 Salvar parâmetros\". (A escolha da planilha fica na tela 🤖 Com planilha; "
+            "o ✍ Sem planilha tem parâmetros próprios.)",
             passos=[
                 "Preencha a data, o processo e o mês referência do pagamento.",
-                "Clique em \"📂 Procurar\" e escolha o arquivo do Excel com as pessoas.",
-                "Diga em qual linha do Excel está a primeira pessoa (\"Linha inicial\").",
-                "Clique em \"💾 Salvar parâmetros\". Pronto: volte para 🤖 Com planilha.",
+                "Clique em \"💾 Salvar parâmetros\". Pronto: volte para 🤖 Com planilha e escolha a planilha.",
             ],
         )
 
@@ -2575,6 +3206,8 @@ class AplicativoAmigo:
         campo(frame_pagamento, 0, 2, "mes_referencia", "🗓  Mês referência", "Ex: 06/2026 - sempre o mês anterior", 18)
         campo(frame_pagamento, 1, 0, "ano_sigef", "🏛  Ano do SIGEF (exercício)",
               "Vazio = automático, pelo ano da Data", 10)
+        campo(frame_pagamento, 1, 1, "numero_documento", "🔖  Número Documento",
+              "Vai no campo \"Número Documento\" da CE. Até 20 letras. Vazio = usa o mês referência", 22)
 
         # ---- Textos de observação (padrão ou próprio) ----
         frame_observacoes = Cartao(conteudo, text="📝  Textos de observação")
@@ -2585,31 +3218,84 @@ class AplicativoAmigo:
                      self.vars_parametros["processo"].get().strip()),
         )
 
-        # ---- Planilha ----
-        frame_excel = Cartao(conteudo, text="📊  Planilha do Excel", padding=14)
-        frame_excel.pack(fill="x", pady=(0, 22))
+        # ---- PP Ordem Cronológica (parâmetros só desta automação) ----
+        frame_ordem_cron = Cartao(conteudo, text="⏱  PP Ordem Cronológica", padding=14)
+        frame_ordem_cron.pack(fill="x", pady=(0, 22))
+        ttk.Label(
+            frame_ordem_cron,
+            text="Usado só pelo botão \"Fazer PP (Ordem Cronológica)\" (a PP de sempre não usa). "
+                 "A data de publicação da justificativa é a mesma \"Data\" de cima. No texto, "
+                 "escreva {mes} e {processo} onde devem ir o mês referência e o processo - o "
+                 "programa troca sozinho. Depois da justificativa o programa passa pela aba REINF: "
+                 "escolhe a natureza do rendimento daqui e marca o motivo de não retenção do IRRF "
+                 "como \"9 - Outros\" (fixo).",
+            style="Dica.TLabel", wraplength=900, justify="left",
+        ).pack(anchor="w", pady=(0, 8))
 
-        bloco_arquivo = ttk.Frame(frame_excel)
-        bloco_arquivo.grid(row=0, column=0, columnspan=3, sticky="we", pady=6)
-        ttk.Label(bloco_arquivo, text="📂  Arquivo do Excel (.xlsx)", style="Campo.TLabel").pack(anchor="w")
-        linha_arquivo = ttk.Frame(bloco_arquivo)
-        linha_arquivo.pack(fill="x", pady=(4, 3))
-        var_planilha = tk.StringVar(value=str(self.config.get("caminho_planilha", "") or ""))
-        var_planilha.trace_add("write", lambda *_args: self._conferir_parametros())
-        self.vars_parametros["caminho_planilha"] = var_planilha
-        ttk.Entry(linha_arquivo, textvariable=var_planilha).pack(side="left", fill="x", expand=True)
-        botao_procurar = ttk.Button(linha_arquivo, text="📂  Procurar", command=self._procurar_planilha)
-        botao_procurar.pack(side="left", padx=(8, 0))
-        Dica(botao_procurar, "Abre uma janela para você escolher o arquivo do Excel no computador.")
-        dica_arquivo = "Clique em 📂 Procurar e escolha a planilha"
-        retorno_arquivo = _texto_ajuda_campo(bloco_arquivo, "")
-        retorno_arquivo.config(wraplength=900)
-        retorno_arquivo.pack(anchor="w")
-        self.retornos_parametros["caminho_planilha"] = (retorno_arquivo, dica_arquivo)
-        frame_excel.columnconfigure(2, weight=1)
+        ttk.Label(frame_ordem_cron, text="📌  Motivo da quebra da ordem cronológica",
+                  style="Campo.TLabel").pack(anchor="w")
+        motivo_salvo = ordem_cron.normalizar_motivo(self.config.get(ordem_cron.CHAVE_MOTIVO))
+        self.var_ordem_cron_motivo = tk.StringVar(
+            value=ordem_cron.rotulo_motivo(motivo_salvo, 110) if motivo_salvo else ""
+        )
+        self.combo_ordem_cron_motivo = ttk.Combobox(
+            frame_ordem_cron, textvariable=self.var_ordem_cron_motivo, state="readonly",
+            values=[ordem_cron.rotulo_motivo(codigo, 110) for codigo in ordem_cron.MOTIVOS_QUEBRA_ORDEM_CRONOLOGICA],
+        )
+        self.combo_ordem_cron_motivo.pack(fill="x", pady=(6, 4))
+        self.combo_ordem_cron_motivo.bind("<<ComboboxSelected>>", lambda _evento: self._conferir_parametros())
+        self.retorno_ordem_cron_motivo = _texto_ajuda_campo(frame_ordem_cron, "")
+        self.retorno_ordem_cron_motivo.config(wraplength=900)
+        self.retorno_ordem_cron_motivo.pack(anchor="w")
 
-        campo(frame_excel, 1, 0, "aba_planilha", "📑  Nome da aba", "Vazio = usa a primeira aba", 22)
-        campo(frame_excel, 1, 1, "linha_inicial", "🔢  Linha inicial", "Linha do Excel onde está a 1ª pessoa. Ex: 37", 10)
+        ttk.Label(frame_ordem_cron, text="🧾  Natureza do rendimento (aba REINF)",
+                  style="Campo.TLabel").pack(anchor="w", pady=(14, 0))
+        natureza_salva = ordem_cron.normalizar_natureza(self.config.get(ordem_cron.CHAVE_NATUREZA))
+        self.var_ordem_cron_natureza = tk.StringVar(
+            value=ordem_cron.rotulo_natureza(natureza_salva, 110) if natureza_salva else ""
+        )
+        # Editável: além das naturezas da lista, vale qualquer código de 5 números
+        # (a automação confere na grade do SIGEF se ele existe).
+        self.combo_ordem_cron_natureza = ttk.Combobox(
+            frame_ordem_cron, textvariable=self.var_ordem_cron_natureza,
+            values=[ordem_cron.rotulo_natureza(codigo, 110) for codigo in ordem_cron.NATUREZAS_RENDIMENTO],
+        )
+        self.combo_ordem_cron_natureza.pack(fill="x", pady=(6, 4))
+        self.combo_ordem_cron_natureza.bind("<<ComboboxSelected>>", lambda _evento: self._conferir_parametros())
+        self.combo_ordem_cron_natureza.bind("<KeyRelease>", lambda _evento: self._conferir_parametros())
+        self.retorno_ordem_cron_natureza = _texto_ajuda_campo(frame_ordem_cron, "")
+        self.retorno_ordem_cron_natureza.config(wraplength=900)
+        self.retorno_ordem_cron_natureza.pack(anchor="w")
+
+        ttk.Label(frame_ordem_cron, text="📝  Texto da justificativa",
+                  style="Campo.TLabel").pack(anchor="w", pady=(14, 0))
+        self.texto_ordem_cron_justificativa = tk.Text(frame_ordem_cron, height=5, wrap="word")
+        _estilizar_caixa_texto(self.texto_ordem_cron_justificativa)
+        self.texto_ordem_cron_justificativa.insert(
+            "1.0", str(self.config.get(ordem_cron.CHAVE_JUSTIFICATIVA) or "")
+        )
+        self.texto_ordem_cron_justificativa.pack(fill="x", pady=(6, 4))
+        self.texto_ordem_cron_justificativa.bind("<KeyRelease>", lambda _evento: self._conferir_parametros())
+        self.retorno_ordem_cron_justificativa = _texto_ajuda_campo(frame_ordem_cron, "")
+        self.retorno_ordem_cron_justificativa.config(wraplength=900)
+        self.retorno_ordem_cron_justificativa.pack(anchor="w")
+
+        # ---- Cancelar NL (parâmetros só desta automação) ----
+        frame_cancelar_nl = Cartao(conteudo, text="🚫  Cancelar NL", padding=14)
+        frame_cancelar_nl.pack(fill="x", pady=(0, 22))
+        ttk.Label(
+            frame_cancelar_nl,
+            text="Usado só pelo botão \"Cancelar NL\" (e pelo cancelamento da tela Sem planilha). "
+                 "O padrão é o motivo 0014. Se a observação ficar vazia, o programa usa o texto que "
+                 "o próprio SIGEF preenche ao escolher o motivo.",
+            style="Dica.TLabel", wraplength=900, justify="left",
+        ).pack(anchor="w", pady=(0, 8))
+        self.bloco_cancelar_nl_planilha = self._montar_bloco_cancelar_nl(
+            frame_cancelar_nl,
+            self.config.get(cancelar_nl_cfg.CHAVE_MOTIVO),
+            self.config.get(cancelar_nl_cfg.CHAVE_OBSERVACAO),
+            lambda: self._conferir_parametros(),
+        )
 
         botao_salvar = ttk.Button(
             conteudo, text="💾  Salvar parâmetros", style="Principal.TButton",
@@ -2617,6 +3303,82 @@ class AplicativoAmigo:
         )
         botao_salvar.pack(anchor="w", padx=2, pady=(4, 12))
         self._conferir_parametros()
+
+    def _montar_cartao_planilha(self, pai):
+        """Cartão "Planilha do Excel" (planilha, aba e linha inicial), na tela
+        🤖 Com planilha. Fica gravado ao clicar em "Conectar planilha"
+        (ver `_salvar_planilha_escolhida`)."""
+        # ---- Planilha ----
+        # Escolha em 2 passos: 1) a planilha, entre as que estão abertas no
+        # Excel (ou "Procurar arquivo"); 2) a aba (folha) dela.
+        frame_excel = Cartao(pai, text="📊  Planilha do Excel", padding=14)
+        frame_excel.pack(fill="x", pady=(0, 22))
+
+        var_planilha = tk.StringVar(value=str(self.config.get("caminho_planilha", "") or ""))
+        var_planilha.trace_add("write", lambda *_args: self._conferir_parametros())
+        self.vars_parametros["caminho_planilha"] = var_planilha
+        var_aba = tk.StringVar(value=str(self.config.get("aba_planilha", "") or ""))
+        var_aba.trace_add("write", lambda *_args: self._conferir_parametros())
+        self.vars_parametros["aba_planilha"] = var_aba
+        self._planilhas_abertas = []
+        self._caminho_abas_pedido = ""
+        self._listando_planilhas = False
+
+        self.guia_planilha = _texto_ajuda_campo(frame_excel, "")
+        self.guia_planilha.config(wraplength=900)
+        self.guia_planilha.pack(anchor="w", pady=(0, 10))
+
+        listas = ttk.Frame(frame_excel)
+        listas.pack(fill="x")
+        listas.columnconfigure(0, weight=1, uniform="listas")
+        listas.columnconfigure(1, weight=1, uniform="listas")
+
+        coluna_planilhas = ttk.Frame(listas)
+        coluna_planilhas.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        ttk.Label(coluna_planilhas, text="Planilhas abertas no Excel", style="Campo.TLabel").pack(anchor="w")
+        self.lista_planilhas = tk.Listbox(coluna_planilhas, height=6, exportselection=False, activestyle="none")
+        _estilizar_lista(self.lista_planilhas)
+        self.lista_planilhas.pack(fill="x", pady=(6, 10))
+        self.lista_planilhas.bind("<<ListboxSelect>>", lambda _evento: self._ao_escolher_planilha())
+        botoes_planilha = ttk.Frame(coluna_planilhas)
+        botoes_planilha.pack(anchor="w")
+        botao_procurar = ttk.Button(botoes_planilha, text="📂  Procurar arquivo...", command=self._procurar_planilha)
+        botao_procurar.pack(side="left")
+        Dica(botao_procurar, "Abre uma janela para você escolher o arquivo do Excel no computador "
+                             "(use quando a planilha não está aberta no Excel).")
+        botao_atualizar = ttk.Button(
+            botoes_planilha, text="🔄  Atualizar a lista", style="Link.TButton",
+            command=self._atualizar_lista_planilhas,
+        )
+        botao_atualizar.pack(side="left", padx=(16, 0))
+        Dica(botao_atualizar, "Procura de novo as planilhas abertas no Excel (use depois de abrir uma).")
+
+        coluna_abas = ttk.Frame(listas)
+        coluna_abas.grid(row=0, column=1, sticky="nsew", padx=(14, 0))
+        ttk.Label(coluna_abas, text="Aba (folha) da planilha", style="Campo.TLabel").pack(anchor="w")
+        self.lista_abas = tk.Listbox(coluna_abas, height=6, exportselection=False, activestyle="none")
+        _estilizar_lista(self.lista_abas)
+        self.lista_abas.pack(fill="x", pady=(6, 10))
+        self.lista_abas.bind("<<ListboxSelect>>", lambda _evento: self._ao_escolher_aba())
+
+        retorno_arquivo = _texto_ajuda_campo(frame_excel, "")
+        retorno_arquivo.config(wraplength=900)
+        retorno_arquivo.pack(anchor="w", pady=(10, 0))
+        self.retornos_parametros["caminho_planilha"] = (retorno_arquivo, "Clique na planilha na lista acima")
+
+        linha_planilha = ttk.Frame(frame_excel)
+        linha_planilha.pack(fill="x", pady=(6, 0))
+        linha_planilha.columnconfigure(1, weight=1, uniform="campos")
+        linha_planilha.columnconfigure(2, weight=1, uniform="campos")
+        dica_linha = "Linha do Excel onde está a 1ª pessoa. Ex: 37"
+        var_linha = tk.StringVar(value=str(self.config.get("linha_inicial", "") or ""))
+        _entrada, retorno_linha = self._montar_campo(
+            linha_planilha, 0, 0, "🔢  Linha inicial", dica_linha, var_linha, largura=10
+        )
+        var_linha.trace_add("write", lambda *_args: self._conferir_parametros())
+        self.vars_parametros["linha_inicial"] = var_linha
+        self.retornos_parametros["linha_inicial"] = (retorno_linha, dica_linha)
+        self._atualizar_guia_planilha()
 
     def _conferir_parametros(self):
         """Mesmo retorno visual do Lançamento Manual (💡 dica, ✅ certo, ⚠
@@ -2629,6 +3391,11 @@ class AplicativoAmigo:
             self._atualizar_observacao(
                 controle, tipo,
                 lambda: (textos.get("mes_referencia", "").strip(), textos.get("processo", "").strip()),
+            )
+        self._conferir_parametros_ordem_cronologica(textos)
+        if hasattr(self, "bloco_cancelar_nl_planilha"):
+            self._conferir_bloco_cancelar_nl(
+                self.bloco_cancelar_nl_planilha, textos.get("mes_referencia", ""), textos.get("processo", ""),
             )
         for chave, (rotulo, dica) in self.retornos_parametros.items():
             texto = textos.get(chave, "").strip()
@@ -2662,6 +3429,14 @@ class AplicativoAmigo:
                         _mostrar_retorno_campo(rotulo, "ok", f"Vai usar o SIGEF{texto}")
                 else:
                     _mostrar_retorno_campo(rotulo, "erro", "Use o ano com 4 números (ex: 2027), ou deixe vazio")
+            elif chave == "numero_documento":
+                if len(texto) > LIMITE_NUMERO_DOCUMENTO:
+                    _mostrar_retorno_campo(
+                        rotulo, "erro",
+                        f"Tem {len(texto)} letras; o SIGEF aceita até {LIMITE_NUMERO_DOCUMENTO}",
+                    )
+                else:
+                    _mostrar_retorno_campo(rotulo, "ok", f"Vai na CE como Número Documento: {texto}")
             elif chave == "linha_inicial":
                 if texto.isdigit() and int(texto) >= 1:
                     _mostrar_retorno_campo(rotulo, "ok", f"A leitura começa na linha {int(texto)} do Excel")
@@ -2671,25 +3446,313 @@ class AplicativoAmigo:
                 _mostrar_retorno_campo(rotulo, "ok", f"Vai usar a aba \"{texto}\"")
             elif chave == "caminho_planilha":
                 caminho = texto.strip('"')
+                aba = textos.get("aba_planilha", "").strip()
+                destino = f"aba \"{aba}\"" if aba else "a 1ª aba (nenhuma aba escolhida)"
                 if os.path.isfile(caminho):
-                    _mostrar_retorno_campo(rotulo, "ok", f"Arquivo encontrado: {os.path.basename(caminho)}")
+                    _mostrar_retorno_campo(
+                        rotulo, "ok", f"Planilha escolhida: {os.path.basename(caminho)} › {destino}"
+                    )
+                elif caminho.lower().startswith(("http://", "https://")):
+                    _mostrar_retorno_campo(
+                        rotulo, "aviso",
+                        f"Planilha na nuvem: {caminho} › {destino}. Ela precisa estar aberta no Excel.",
+                    )
                 else:
-                    _mostrar_retorno_campo(rotulo, "erro", "Não achei esse arquivo. Use o botão 📂 Procurar.")
+                    _mostrar_retorno_campo(
+                        rotulo, "erro",
+                        "Não achei esse arquivo. Escolha outra planilha na lista ou use 📂 Procurar arquivo.",
+                    )
+
+    # ------------------------------------------------------------------
+    # Cancelar NL: motivo + observação (Parâmetros e Sem planilha)
+    # ------------------------------------------------------------------
+    def _montar_bloco_cancelar_nl(self, pai, motivo_salvo: str, observacao_salva: str, ao_mudar) -> dict:
+        """
+        Os 2 parâmetros do Cancelar NL, no mesmo desenho nas duas telas:
+        o MOTIVO (lista dos motivos do SIGEF; também dá para digitar o
+        código) e a OBSERVAÇÃO (vazia = o texto que o próprio SIGEF
+        preenche ao escolher o motivo). `ao_mudar()` é chamado a cada
+        alteração, para a tela atualizar o retorno visual.
+        """
+        ttk.Label(pai, text="📌  Motivo do cancelamento", style="Campo.TLabel").pack(anchor="w")
+        codigo = cancelar_nl_cfg.motivo_ou_padrao(motivo_salvo) or cancelar_nl_cfg.MOTIVO_PADRAO
+        var_motivo = tk.StringVar(value=cancelar_nl_cfg.rotulo_motivo(codigo, 110))
+        combo = ttk.Combobox(
+            pai, textvariable=var_motivo, values=cancelar_nl_cfg.rotulos_motivos(110),
+        )
+        combo.pack(fill="x", pady=(6, 4))
+        combo.bind("<<ComboboxSelected>>", lambda _evento: ao_mudar())
+        combo.bind("<KeyRelease>", lambda _evento: ao_mudar())
+        retorno_motivo = _texto_ajuda_campo(pai, "")
+        retorno_motivo.config(wraplength=900)
+        retorno_motivo.pack(anchor="w")
+
+        ttk.Label(pai, text="📝  Observação do cancelamento", style="Campo.TLabel").pack(anchor="w", pady=(14, 0))
+        texto_observacao = tk.Text(pai, height=3, wrap="word")
+        _estilizar_caixa_texto(texto_observacao)
+        texto_observacao.insert("1.0", str(observacao_salva or ""))
+        texto_observacao.pack(fill="x", pady=(6, 4))
+        texto_observacao.bind("<KeyRelease>", lambda _evento: ao_mudar())
+        retorno_observacao = _texto_ajuda_campo(pai, "")
+        retorno_observacao.config(wraplength=900)
+        retorno_observacao.pack(anchor="w")
+        return {
+            "var_motivo": var_motivo, "combo": combo, "retorno_motivo": retorno_motivo,
+            "texto_observacao": texto_observacao, "retorno_observacao": retorno_observacao,
+        }
+
+    @staticmethod
+    def _valores_bloco_cancelar_nl(bloco: dict) -> tuple:
+        """(código do motivo, texto da observação, lista de erros). Motivo
+        vazio = padrão (0014); um texto que não é código é erro."""
+        digitado = bloco["var_motivo"].get().strip()
+        codigo = cancelar_nl_cfg.motivo_ou_padrao(digitado)
+        erros = []
+        if not codigo:
+            erros.append(
+                "- Cancelar NL: o motivo precisa ser um código (ex: 0014) - escolha um da lista."
+            )
+        observacao = bloco["texto_observacao"].get("1.0", "end").strip()
+        return codigo, observacao, erros
+
+    def _conferir_bloco_cancelar_nl(self, bloco: dict, mes_referencia: str, processo: str) -> None:
+        """Retorno visual (💡/✅/❗) do motivo e da observação do Cancelar NL."""
+        codigo, observacao, erros = self._valores_bloco_cancelar_nl(bloco)
+        if erros:
+            _mostrar_retorno_campo(
+                bloco["retorno_motivo"], "erro",
+                "Não entendi o motivo. Escolha um da lista ou digite o código (ex: 0014).",
+            )
+        elif codigo in cancelar_nl_cfg.MOTIVOS_CANCELAMENTO_NL:
+            _mostrar_retorno_campo(
+                bloco["retorno_motivo"], "ok",
+                f"Motivo {codigo}: {cancelar_nl_cfg.MOTIVOS_CANCELAMENTO_NL[codigo]}",
+            )
+        else:
+            _mostrar_retorno_campo(
+                bloco["retorno_motivo"], "aviso",
+                f"Motivo {codigo}: não está na lista conhecida. A automação procura esse código nas "
+                f"páginas da tabela de motivos do SIGEF.",
+            )
+
+        if not observacao:
+            _mostrar_retorno_campo(
+                bloco["retorno_observacao"], "dica",
+                "Vazio = o programa usa o texto que o próprio SIGEF preenche ao escolher o motivo. "
+                "Para usar um texto seu, escreva aqui ({mes} e {processo} são trocados sozinhos).",
+            )
+            return
+        final = cancelar_nl_cfg.montar_observacao({
+            cancelar_nl_cfg.CHAVE_OBSERVACAO: observacao,
+            "mes_referencia": mes_referencia.strip() or "{mes}",
+            "processo": processo.strip() or "{processo}",
+        })
+        _mostrar_retorno_campo(bloco["retorno_observacao"], "ok", f"Vai ficar assim no SIGEF: {final}")
+
+    def _conferir_parametros_ordem_cronologica(self, textos: dict) -> None:
+        """Retorno visual (💡/✅/❗) do motivo e do texto da PP Ordem Cronológica,
+        com a prévia do texto final que irá para o SIGEF."""
+        if not hasattr(self, "retorno_ordem_cron_justificativa"):
+            return  # a aba ainda está sendo montada
+
+        codigo = ordem_cron.normalizar_motivo(self.var_ordem_cron_motivo.get())
+        if codigo:
+            _mostrar_retorno_campo(
+                self.retorno_ordem_cron_motivo, "ok",
+                f"Motivo {codigo}: {ordem_cron.MOTIVOS_QUEBRA_ORDEM_CRONOLOGICA[codigo]}",
+            )
+        else:
+            _mostrar_retorno_campo(
+                self.retorno_ordem_cron_motivo, "dica",
+                "Escolha o motivo - é obrigatório para usar a PP Ordem Cronológica.",
+            )
+
+        texto_natureza = self.var_ordem_cron_natureza.get().strip()
+        codigo_natureza = ordem_cron.normalizar_natureza(texto_natureza)
+        if codigo_natureza:
+            nome = ordem_cron.NATUREZAS_RENDIMENTO.get(codigo_natureza)
+            _mostrar_retorno_campo(
+                self.retorno_ordem_cron_natureza, "ok",
+                f"Natureza {codigo_natureza}" + (f": {nome}" if nome else " (confira se existe no SIGEF)")
+                + ". O motivo de não retenção do IRRF será 9 - Outros.",
+            )
+        elif texto_natureza:
+            _mostrar_retorno_campo(
+                self.retorno_ordem_cron_natureza, "erro",
+                "Use o código com 5 números (ex: 17099) ou escolha um da lista.",
+            )
+        else:
+            _mostrar_retorno_campo(
+                self.retorno_ordem_cron_natureza, "dica",
+                "Escolha a natureza - é obrigatória para usar a PP Ordem Cronológica.",
+            )
+
+        modelo = self.texto_ordem_cron_justificativa.get("1.0", "end").strip()
+        if not modelo:
+            _mostrar_retorno_campo(
+                self.retorno_ordem_cron_justificativa, "dica",
+                f"Escreva a justificativa (até {ordem_cron.LIMITE_JUSTIFICATIVA} letras) - "
+                f"é obrigatória para usar a PP Ordem Cronológica.",
+            )
+            return
+        final = ordem_cron.montar_justificativa({
+            ordem_cron.CHAVE_JUSTIFICATIVA: modelo,
+            "mes_referencia": textos.get("mes_referencia", "").strip() or "{mes}",
+            "processo": textos.get("processo", "").strip() or "{processo}",
+        })
+        if len(final) > ordem_cron.LIMITE_JUSTIFICATIVA:
+            _mostrar_retorno_campo(
+                self.retorno_ordem_cron_justificativa, "erro",
+                f"Texto grande demais: {len(final)} letras (o SIGEF aceita até "
+                f"{ordem_cron.LIMITE_JUSTIFICATIVA}). Encurte o texto.",
+            )
+        else:
+            _mostrar_retorno_campo(
+                self.retorno_ordem_cron_justificativa, "ok",
+                f"Vai ficar assim no SIGEF ({len(final)} de {ordem_cron.LIMITE_JUSTIFICATIVA} letras): {final}",
+            )
+
+    # ------------------------------------------------------------------
+    # Escolha da planilha (Com planilha): planilhas abertas no Excel -> aba
+    # ------------------------------------------------------------------
+    def _atualizar_lista_planilhas(self, selecionar_caminho: str = ""):
+        """Procura as planilhas abertas no Excel (em segundo plano - o Excel
+        pode demorar para responder) e mostra na lista."""
+        if not hasattr(self, "lista_planilhas") or self._listando_planilhas:
+            return
+        self._listando_planilhas = True
+        _mostrar_retorno_campo(self.guia_planilha, "dica", "Procurando as planilhas abertas no Excel...")
+
+        def tarefa():
+            try:
+                abertas = listar_planilhas_abertas()
+            except Exception:
+                abertas = []
+            self.root.after(0, lambda: self._mostrar_planilhas_abertas(abertas, selecionar_caminho))
+
+        threading.Thread(target=tarefa, daemon=True).start()
+
+    def _mostrar_planilhas_abertas(self, abertas: list, selecionar_caminho: str = ""):
+        self._listando_planilhas = False
+        self._planilhas_abertas = abertas
+        nomes = [item["nome"] for item in abertas]
+        self.lista_planilhas.delete(0, "end")
+        for item in abertas:
+            texto = item["nome"]
+            if nomes.count(item["nome"]) > 1:  # mesmo nome em pastas diferentes
+                texto += f"   ({os.path.dirname(item['caminho'])})"
+            self.lista_planilhas.insert("end", texto)
+
+        alvo = (selecionar_caminho or self.vars_parametros["caminho_planilha"].get()).strip().strip('"')
+        indice = next(
+            (i for i, item in enumerate(abertas) if alvo and _mesmo_caminho(item["caminho"], alvo)), None
+        )
+        if indice is not None:
+            self.lista_planilhas.selection_set(indice)
+            self.lista_planilhas.see(indice)
+            self._carregar_abas(abertas[indice]["caminho"], self.vars_parametros["aba_planilha"].get().strip())
+        else:
+            self._caminho_abas_pedido = ""
+            self.lista_abas.delete(0, "end")
+            self._atualizar_guia_planilha()
+
+    def _ao_escolher_planilha(self):
+        selecao = self.lista_planilhas.curselection()
+        if not selecao or selecao[0] >= len(self._planilhas_abertas):
+            return
+        caminho = self._planilhas_abertas[selecao[0]]["caminho"]
+        anterior = self.vars_parametros["caminho_planilha"].get().strip().strip('"')
+        if not (anterior and _mesmo_caminho(anterior, caminho)):
+            self.vars_parametros["aba_planilha"].set("")  # outra planilha: a aba antiga não vale
+        self.vars_parametros["caminho_planilha"].set(caminho)
+        self._carregar_abas(caminho, self.vars_parametros["aba_planilha"].get().strip())
+
+    def _carregar_abas(self, caminho: str, aba_preferida: str = "", abrir_se_preciso: bool = False):
+        """Lista as abas da planilha (em segundo plano) na lista da direita."""
+        self._caminho_abas_pedido = caminho
+        self.lista_abas.delete(0, "end")
+        _mostrar_retorno_campo(self.guia_planilha, "dica", "Lendo as abas da planilha...")
+
+        def tarefa():
+            try:
+                abas = listar_abas(caminho, abrir_se_preciso)
+            except Exception:
+                abas = []
+            self.root.after(0, lambda: self._mostrar_abas(caminho, abas, aba_preferida, abrir_se_preciso))
+
+        threading.Thread(target=tarefa, daemon=True).start()
+
+    def _mostrar_abas(self, caminho: str, abas: list, aba_preferida: str, planilha_foi_aberta: bool):
+        if caminho != self._caminho_abas_pedido:
+            return  # o usuário já escolheu outra planilha: resultado antigo
+        self.lista_abas.delete(0, "end")
+        for nome in abas:
+            self.lista_abas.insert("end", nome)
+
+        escolhida = next((i for i, nome in enumerate(abas) if aba_preferida and nome.lower() == aba_preferida.lower()), None)
+        if escolhida is None and len(abas) == 1:
+            escolhida = 0  # só existe uma aba: não há o que escolher
+        if escolhida is not None:
+            self.lista_abas.selection_set(escolhida)
+            self.lista_abas.see(escolhida)
+            self.vars_parametros["aba_planilha"].set(abas[escolhida])
+        elif aba_preferida:
+            self.vars_parametros["aba_planilha"].set("")  # a aba salva não existe mais nessa planilha
+        self._atualizar_guia_planilha()
+
+        if planilha_foi_aberta and abas:
+            # O arquivo escolhido em "Procurar" acabou de ser aberto no Excel:
+            # ele passa a aparecer (selecionado) na lista de abertas.
+            self._atualizar_lista_planilhas(selecionar_caminho=caminho)
+
+    def _ao_escolher_aba(self):
+        selecao = self.lista_abas.curselection()
+        if not selecao:
+            return
+        self.vars_parametros["aba_planilha"].set(self.lista_abas.get(selecao[0]))
+        self._atualizar_guia_planilha()
+
+    def _atualizar_guia_planilha(self):
+        """A frase de cima do quadro: diz qual é o próximo passo."""
+        caminho = self.vars_parametros["caminho_planilha"].get().strip()
+        aba = self.vars_parametros["aba_planilha"].get().strip()
+        if not caminho:
+            if self._planilhas_abertas:
+                _mostrar_retorno_campo(
+                    self.guia_planilha, "dica",
+                    "Clique na planilha com os dados das pessoas. Se ela não estiver na lista, clique "
+                    "em Procurar arquivo.",
+                )
+            else:
+                _mostrar_retorno_campo(
+                    self.guia_planilha, "dica",
+                    "Nenhuma planilha aberta no Excel. Abra a planilha e clique em Atualizar a lista, "
+                    "ou clique em Procurar arquivo.",
+                )
+        elif not aba and self.lista_abas.size() > 1:
+            _mostrar_retorno_campo(self.guia_planilha, "dica", "Agora clique na aba (folha) onde estão os dados.")
+        else:
+            _mostrar_retorno_campo(
+                self.guia_planilha, "ok",
+                "Planilha escolhida. Falta só clicar em \"🔌 Conectar planilha\" mais abaixo.",
+            )
 
     def _procurar_planilha(self):
         caminho = filedialog.askopenfilename(
             title="Selecione a planilha",
             filetypes=[("Excel", "*.xlsx *.xlsm"), ("Todos os arquivos", "*.*")],
         )
-        if caminho:
-            self.vars_parametros["caminho_planilha"].set(caminho)
+        if not caminho:
+            return
+        caminho = os.path.normpath(caminho)
+        anterior = self.vars_parametros["caminho_planilha"].get().strip().strip('"')
+        if not (anterior and _mesmo_caminho(anterior, caminho)):
+            self.vars_parametros["aba_planilha"].set("")
+        self.vars_parametros["caminho_planilha"].set(caminho)
+        # Abre a planilha no Excel (se ainda não estiver) só para ler as abas.
+        self._carregar_abas(caminho, self.vars_parametros["aba_planilha"].get().strip(), abrir_se_preciso=True)
 
     def _salvar_parametros(self):
-        linha_inicial_texto = self.vars_parametros["linha_inicial"].get().strip()
-        if linha_inicial_texto and not linha_inicial_texto.isdigit():
-            messagebox.showerror("Amigo", "A \"Linha inicial\" precisa ser só um número (ex: 37).")
-            return
-
         # Data, processo e mês: se preenchidos, precisam estar num formato
         # que o SIGEF aceite - e são gravados JÁ padronizados (ex:
         # "30/06/2026" vira "30062026", "6/2026" vira "06/2026"), o mesmo
@@ -2706,24 +3769,54 @@ class AplicativoAmigo:
                 padronizados[chave], _ = padronizar_parametro_manual(chave, texto)
             except ValueError as erro:
                 erros.append(f"- {titulo}: {erro}")
+        numero_documento = self.vars_parametros["numero_documento"].get().strip()
+        if len(numero_documento) > LIMITE_NUMERO_DOCUMENTO:
+            erros.append(f"- Número Documento: tem {len(numero_documento)} letras; o SIGEF aceita até "
+                         f"{LIMITE_NUMERO_DOCUMENTO}.")
         ano_sigef = self.vars_parametros["ano_sigef"].get().strip()
         if ano_sigef and not (ano_sigef.isdigit() and len(ano_sigef) == 4 and 2000 <= int(ano_sigef) <= 2100):
             erros.append("- Ano do SIGEF: use o ano com 4 números (ex: 2027), ou deixe vazio.")
         valores_observacoes, erros_observacoes = self._valores_observacoes(self.observacoes_planilha)
         erros.extend(erros_observacoes)
+
+        # PP Ordem Cronológica: não é obrigatória para salvar (quem não usa
+        # deixa vazio), mas um texto que passa do limite do SIGEF não é salvo.
+        texto_natureza_oc = self.var_ordem_cron_natureza.get().strip()
+        if texto_natureza_oc and not ordem_cron.normalizar_natureza(texto_natureza_oc):
+            erros.append(
+                "- PP Ordem Cronológica: a natureza do rendimento precisa ter 5 números (ex: 17099)."
+            )
+        justificativa_ordem_cron = self.texto_ordem_cron_justificativa.get("1.0", "end").strip()
+        if justificativa_ordem_cron:
+            final_ordem_cron = ordem_cron.montar_justificativa({
+                ordem_cron.CHAVE_JUSTIFICATIVA: justificativa_ordem_cron,
+                "mes_referencia": padronizados.get("mes_referencia", ""),
+                "processo": padronizados.get("processo", ""),
+            })
+            if len(final_ordem_cron) > ordem_cron.LIMITE_JUSTIFICATIVA:
+                erros.append(
+                    f"- PP Ordem Cronológica: o texto da justificativa tem {len(final_ordem_cron)} "
+                    f"letras e o SIGEF aceita até {ordem_cron.LIMITE_JUSTIFICATIVA}."
+                )
+        motivo_cancelar_nl, observacao_cancelar_nl, erros_cancelar_nl = self._valores_bloco_cancelar_nl(
+            self.bloco_cancelar_nl_planilha
+        )
+        erros.extend(erros_cancelar_nl)
         if erros:
             messagebox.showwarning("Amigo", "Corrija antes de salvar (o que está com ❗):\n\n" + "\n".join(erros))
             return
         self.config.update(valores_observacoes)
+        self.config[cancelar_nl_cfg.CHAVE_MOTIVO] = motivo_cancelar_nl
+        self.config[cancelar_nl_cfg.CHAVE_OBSERVACAO] = observacao_cancelar_nl
+        self.config[ordem_cron.CHAVE_MOTIVO] = ordem_cron.normalizar_motivo(self.var_ordem_cron_motivo.get())
+        self.config[ordem_cron.CHAVE_JUSTIFICATIVA] = justificativa_ordem_cron
+        self.config[ordem_cron.CHAVE_NATUREZA] = ordem_cron.normalizar_natureza(texto_natureza_oc)
 
         for chave, var in self.vars_parametros.items():
+            if chave in ("linha_inicial", "caminho_planilha", "aba_planilha"):
+                continue  # a planilha é gravada pelo "Conectar planilha"
             valor = var.get().strip()
-            if chave == "linha_inicial":
-                if valor:
-                    self.config[chave] = int(valor)
-            elif chave == "caminho_planilha":
-                self.config[chave] = valor.strip('"')
-            elif chave in padronizados:
+            if chave in padronizados:
                 self.config[chave] = padronizados[chave]
             else:
                 self.config[chave] = valor

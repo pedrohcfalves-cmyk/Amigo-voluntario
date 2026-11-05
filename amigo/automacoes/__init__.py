@@ -15,13 +15,16 @@ Para adicionar uma nova automação no futuro, basta:
     3. Adicionar uma entrada nova em PROGRAMAS.
 A opção já aparece automaticamente no menu.
 
-OBS: a numeração é contígua de 1 a 10 - a "Raspar contas" entrou como 7 e
-empurrou "Gerar OB" e "Raspar OB" para 8 e 9, ocupando o slot que estava
+OBS: a numeração é contígua de 1 a 13. O "Cancelar CE" entrou como 13, o "Cancelar NL" como 12 e a "PP Ordem
+Cronológica" como 11, sem renumerar as demais (para não mudar os números já conhecidos). Antes
+disso, a "Raspar contas" entrou como 7 e empurrou "Gerar OB" e "Raspar OB" para 8 e 9, ocupando o slot que estava
 reservado; "Confirmar OB" seguiu em 10 (número 9 originalmente reservado).
 """
 from .ce import ce, raspar_ce
 from .nl import nl, raspar_nl
-from .pp import pp, raspar_pp
+from .cancelar_nl import cancelar_nl
+from .cancelar_ce import cancelar_ce
+from .pp import pp, pp_ordem_cronologica, raspar_pp
 from .raspar_contas import raspar_conta
 from .ob import gerar_ob, raspar_ob, confirmar_ob
 
@@ -36,10 +39,13 @@ PROGRAMAS = {
     8: ("Gerar OB", gerar_ob),
     9: ("Raspar OB", raspar_ob),
     10: ("Confirmar OB", confirmar_ob),
+    11: ("PP Ordem Cronológica", pp_ordem_cronologica),
+    12: ("Cancelar NL", cancelar_nl),
+    13: ("Cancelar CE", cancelar_ce),
 }
 
 __all__ = [
     "PROGRAMAS",
-    "ce", "raspar_ce", "nl", "raspar_nl", "pp", "raspar_pp",
+    "ce", "raspar_ce", "nl", "raspar_nl", "cancelar_nl", "cancelar_ce", "pp", "pp_ordem_cronologica", "raspar_pp",
     "raspar_conta", "gerar_ob", "raspar_ob", "confirmar_ob",
 ]

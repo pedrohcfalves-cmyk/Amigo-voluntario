@@ -78,6 +78,15 @@ class TesteCE(_Base):
         self.assertIn("529.982.247-25", valor)
         self.assertNotIn("#btnManutencao_BtnIncluir", sigef.cliques())
 
+    def test_incluir_sem_numero_nao_conta_como_feita(self):
+        # SIGEF demorou: o campo da CE continua vazio depois do Incluir.
+        with mock.patch.object(modulo_ce, "TIMEOUT_PADRAO_SIGEF", 200), \
+                mock.patch("tests.sigef_falso.PaginaFalsa.valor_inicial", lambda *_a: ""), \
+                mock.patch("tests.sigef_falso.PaginaFalsa.ao_clicar", lambda *_a, **_k: None):
+            retorno, valor, _sigef = self.rodar(novo_item())
+        self.assertFalse(retorno)
+        self.assertTrue(valor.startswith("CONFIRA NO SIGEF"), valor)
+
     def test_observacao_padrao_e_personalizada(self):
         _r, _v, sigef = self.rodar(novo_item())
         observacoes = [a[2] for a in sigef.acoes if a[0] == "fill" and a[1] == "#txtDeObservacao"]
@@ -145,6 +154,19 @@ class TestePP(_Base):
         self.assertNotIn("#btnRetencoes", sigef.cliques())
         self.assertTrue(valor.startswith("SIMULADO ✓"), valor)
 
+    def test_domicilio_nao_encontrado_guarda_diagnostico_e_cronometra(self):
+        item = novo_item(ce="000111", nl="000222")
+        item["conta"] = "99.999-9"  # não está na grade do SIGEF falso
+        real = modulo_pp.cronometrar
+        with mock.patch.object(modulo_pp.diagnostico, "salvar") as salvar, \
+                mock.patch.object(modulo_pp, "cronometrar", side_effect=real) as cronometrar:
+            _r, valor, sigef = self.rodar(item)
+        self.assertNotIn("#btnRetencoes", sigef.cliques())
+        etapas = [chamada.args[1] for chamada in salvar.call_args_list]
+        self.assertIn("pp_domicilio_nao_encontrado", etapas)
+        medidas = [chamada.args[0] for chamada in cronometrar.call_args_list]
+        self.assertIn("PP domicílio: pesquisar e ler grade", medidas)
+
 
 class TesteOB(_Base):
     modulo, funcao, coluna = modulo_ob, "gerar_ob", "COL_OB_GERADA"
@@ -196,3 +218,23 @@ class TesteCadeiaSemPlanilhaComSigefFalso(TesteIsolado):
         self.assertTrue(item["ce"].startswith("SIMULADO ✓"))
         self.assertEqual((item["nl"], item["pp"], item["ob"]), ("", "", ""))
         self.assertNotIn("#btnManutencao_BtnIncluir", sigef.cliques())
+
+
+class TesteNumeroDocumentoCE(_Base):
+    """O campo "Número Documento" da CE usa o parâmetro próprio; vazio, volta ao
+    mês referência (como era). O mês referência segue no Mês de competência."""
+    modulo, funcao, coluna = modulo_ce, "ce", "COL_CE_GERADA"
+
+    def _preenchido(self, sigef, seletor):
+        return [a[2] for a in sigef.acoes if a[0] in ("fill", "select") and a[1] == seletor]
+
+    def test_usa_o_numero_documento_dos_parametros(self):
+        _r, valor, sigef = self.rodar(novo_item(), config=dict(CONFIG, numero_documento="DOC-2026/77"))
+        self.assertEqual(valor, "2027CE000111")
+        self.assertEqual(self._preenchido(sigef, "#txtNuDocumento"), ["DOC-2026/77"])
+        self.assertEqual(self._preenchido(sigef, "#cboMesComp"), ["12"])  # mês referência 12/2026
+
+    def test_vazio_continua_usando_o_mes_referencia(self):
+        for vazio in ("", "   "):
+            _r, _v, sigef = self.rodar(novo_item(), config=dict(CONFIG, numero_documento=vazio))
+            self.assertEqual(self._preenchido(sigef, "#txtNuDocumento"), ["12/2026"])

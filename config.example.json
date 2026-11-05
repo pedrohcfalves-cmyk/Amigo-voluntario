@@ -2,12 +2,18 @@
     "data": "30062026",
     "processo": "0029.037004/2026-72",
     "mes_referencia": "06/2026",
+    "numero_documento": "",
     "linha_inicial": 2,
     "caminho_planilha": "C:\\Pasta\\SIGEF\\controle.xlsx",
     "aba_planilha": "",
     "ano_sigef": "",
     "observacao_ce": "",
     "observacao_ob": "",
+    "pp_oc_motivo": "",
+    "pp_oc_justificativa": "",
+    "pp_oc_natureza_rendimento": "",
+    "cancelar_nl_motivo": "0014",
+    "cancelar_nl_observacao": "",
     "colunas": {
         "cpf": "B",
         "nota_empenho": "D",
@@ -21,6 +27,8 @@
         "ob": "L",
         "raspar_pp_observacao": "M",
         "raspar_conta_resultado": "M",
-        "raspar_conta_conferencia": "N"
+        "raspar_conta_conferencia": "N",
+        "cancelar_nl_resultado": "O",
+        "cancelar_ce_resultado": "P"
     }
 }

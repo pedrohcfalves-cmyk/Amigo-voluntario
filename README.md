@@ -1,4 +1,4 @@
-# Amigo — Automações SIGEF  (versão 7.0)
+# Amigo — Automações SIGEF  (versão 7.2.9)
 
 Automação de terminal para as rotinas de pagamento do **SIGEF** (Sistema
 Integrado de Gestão Financeira), inspirada em fluxos de RPA (tipo Power
@@ -13,6 +13,138 @@ Automate Desktop), usando:
 > produção (`sigef.sefin.ro.gov.br`) — tudo que as automações fizerem tem
 > efeito real. O único lugar que precisa ser alterado para trocar de
 > ambiente é `DOMINIO_SIGEF`, em `amigo/constantes.py`.
+
+## Novidades da versão 7.2.9
+
+- 🧾 **CE: número da CE esperado depois do "Incluir".** Antes ele era lido logo
+  após o clique e às vezes vinha vazio: a linha ficava com CE '' na planilha
+  (contando como feita) e a linha seguinte começava com a tela recarregando
+  ("Target page ... has been closed"). Em 05/11 foram 12 linhas assim. Agora o
+  Amigo espera o número (ou a mensagem de erro do SIGEF); sem resposta, grava
+  "CONFIRA NO SIGEF" e avisa para conferir antes de rodar de novo.
+- 🧾 **CE: clique no credor que fecha o popup** não é mais tratado como erro.
+- ✂️ **Cancelar CE pula a linha cuja NL não foi cancelada** (coluna do Cancelar
+  NL com "NÃO CANCELADA", "CONFIRA" ou "SIMULADO") - o SIGEF não apaga CE com NL
+  ativa. Coluna vazia não bloqueia.
+- ⚡ **Cancelar CE ~10s mais rápido por linha:** reabre a tela direto, sem
+  esperar 5s pelo "Limpar" + 5s pelo "Voltar" (e sem um diagnóstico de erro
+  por linha).
+- 📊 **Excel em segundo plano:** corrigido "CoInitialize has not been called".
+- 💬 **"O que fazer"** para as mensagens novas (CE com NL ativa, CE sem número,
+  queda de rede, Excel) no resumo de erros do painel.
+- 🧪 Os testes não gravam mais na pasta `diagnostico/` de verdade.
+
+## Novidades da versão 7.2.8
+
+- ⚡ **Seleção de combos mais rápida** (ex: Tipo de Ordem Bancária na PP): o
+  estado do combo é lido numa ida só ao navegador (antes eram 4), mantendo a
+  espera pela tela parada e a conferência do valor depois de selecionar.
+- 🛑 **Tela que não limpa para a automação.** Se o "Limpar" falhar, a linha
+  seguinte tenta limpar de novo antes de começar; se ainda assim não der, a
+  automação (PP, NL e Cancelar NL) PARA com o aviso - antes ela
+  seguia com a tela suja, arriscando herdar combo/domicílio da linha anterior.
+- 🐞 **Cancelar CE com NL ainda ativa.** O SIGEF não deixa apagar a CE, mas a
+  caixa "Inativo" fica visível mesmo assim: o Amigo achava que a CE tinha sido
+  encontrada, clicava em Confirmar e anotava "Não é possível confirmar a
+  operação sem pesquisar previamente". Agora só confirma com o campo
+  "Situação" preenchido pela pesquisa; senão anota o motivo do SIGEF (ou "não
+  encontrada") e não clica em nada.
+- 🌐 **Queda de rede ao abrir a tela** (`ERR_NAME_NOT_RESOLVED` e parecidos):
+  o Amigo tenta de novo até 3 vezes, 2s entre elas, em vez de parar.
+- 🏦 **Conta com máscara de milhar** ("12.000") não perde mais os zeros na
+  comparação com o SIGEF (virava "12").
+- 🩺 **Domicílio bancário não encontrado** agora guarda HTML + foto do popup em
+  `diagnostico/`, para descobrir a causa (formato, grade paginada ou conta
+  inexistente no SIGEF).
+- ⏱️ **Tempo por etapa mais detalhado:** o domicílio bancário aparece dividido
+  (abrir popup / pesquisar / clicar / fechar) e cada espera de "rede parou"
+  mostra o ponto do código (ex: `networkidle em pp.py:1053`) - base para as
+  próximas otimizações.
+
+## Novidades da versão 7.2.4 (acumulado desde a 7.1)
+
+- 🔄 **A planilha é relida sozinha a cada automação.** Antes, depois de uma
+  etapa (ex: a CE) era preciso clicar em "Conectar planilha" de novo para a
+  próxima (a NL) enxergar os números gravados. Agora o programa relê o Excel
+  logo antes de cada etapa — e reconecta sozinho se o Excel foi fechado ou se a
+  planilha/aba escolhida em 🤖 Com planilha mudou. Se não conseguir atualizar, a
+  etapa **não roda** (nunca usa dados antigos) e o motivo aparece no painel.
+  "Conectar planilha" passa a ser necessário só uma vez.
+- 📊 **Escolha da planilha por lista, na tela 🤖 Com planilha.** O Amigo detecta as
+  planilhas abertas no Excel e mostra as abas da que for escolhida; se a
+  planilha não estiver aberta, "Procurar arquivo..." abre o seletor. Basta
+  clicar na planilha, na aba, informar a "Linha inicial" e clicar em
+  "Conectar planilha" (que já grava a escolha). A lista é atualizada ao entrar na
+  tela (ou em "Atualizar a lista"). A tela Parâmetros ficou só com data, processo,
+  mês e os textos das automações.
+- 🩺 **Diagnóstico geral em segundo plano (todas as automações).** Qualquer erro
+  de qualquer automação grava sozinho, na pasta `diagnostico/`, um relatório com
+  o erro, onde no código aconteceu, as últimas mensagens do log, os tempos por
+  etapa e a **possível causa e o que fazer**, mais foto e HTML da tela do SIGEF
+  naquele momento. Não muda o comportamento das automações. Tudo que tem mais de
+  **1 dia é apagado sozinho** (ao abrir o programa e a cada hora). Limite de 25
+  capturas por execução, para não pesar.
+- ⏭ **Linhas já feitas são puladas sem abrir o SIGEF.** Na CE, NL, PP, PP Ordem
+  Cronológica e Gerar OB, se a coluna de resultado da linha já tem o número do
+  documento daquela etapa (ex: `2026NL001234`), a linha é pulada direto. Texto de
+  erro ou "SIMULADO" na coluna não conta. Para refazer uma linha, apague o número.
+- 🔁 **Refazer as linhas com erro.** Ao final de cada automação, o painel lista as
+  linhas que deram erro e a causa de cada uma (com o que fazer), e o botão
+  "Refazer as N linha(s) com erro", no quadro Andamento, roda a mesma automação
+  só nelas. O resultado vai para a planilha como sempre; se der erro de novo, uma
+  janela mostra a causa de cada linha.
+- 🖱 **A roda do mouse não troca mais a opção das caixas de seleção** (ex: motivo
+  e natureza da PP Ordem Cronológica): em cima delas, a roda rola a tela.
+- 🌐 O Chrome aberto pelo botão "Abrir Chrome (SIGEF)" não atrasa mais as janelas
+  que ficam atrás (popups do SIGEF).
+- ⏲ **Cronômetro por etapa.** Ao final de cada automação, o painel mostra onde o
+  tempo foi gasto (maiores primeiro), inclusive quantas vezes a espera da rede
+  esgotou o teto. Serve para decidir o que otimizar com números reais.
+- 🚀 **Esperas mais curtas:** a "calma" da página conta desde que ela terminou de
+  carregar (não espera de novo uma página que já estava parada); as consultas de
+  espera começam em 0,03 s; o `networkidle` tem teto de 2 s; o marcar de caixas
+  da OB não espera mais 150 ms parado; e a seleção de combos (`select_option`)
+  espera só o necessário para o que o combo faz (nada, a recarga real, ou a
+  espera completa).
+- 🌐 **Botão "Abrir Chrome (SIGEF)" na tela Início.** Abre o Chrome em modo
+  debug (o que as automações precisam) já em
+  `http://sigef.sefin.ro.gov.br/sigef/SIGEFPortal.html?p=1`, para entrar com a
+  conta e a senha. Usa um perfil próprio do Chrome (o Chrome recente ignora o
+  modo debug no perfil normal), então o login fica guardado entre as aberturas.
+  Se um Chrome em modo debug já estiver aberto, só abre o SIGEF numa aba nova.
+- ⏱ **PP Ordem Cronológica** (automação nº 11): a PP pelo caminho "Obedece
+  Ordem Cronológica", justificando a quebra da ordem (motivo, data e texto
+  definidos nos Parâmetros). Depois de confirmar a justificativa, o programa
+  **fecha a janela dela clicando em "Fechar"** (se o botão não aparecer, o programa fecha a janela), volta para a tela principal e, em vez de ir direto para
+  a aba Confirmação, passa pela **aba REINF**: escolhe a **natureza do rendimento**
+  (definida nos Parâmetros) e marca o motivo de não retenção do IRRF como
+  **9 - Outros**; só então clica em Confirmação. Veja "Configuração" abaixo.
+  Se a tela da justificativa não responder ou a janela não fechar, o programa grava
+  a evidência (relatório, foto da tela e HTML) na pasta `diagnostico/`, ao lado do
+  programa — envie esses arquivos para análise.
+- 🚫 **Cancelar NL** (automação nº 12): cancela a NL de cada linha na tela
+  "Cancelar Liquidação de Despesa Certificada". Pesquisa a CE (coluna I),
+  **confere a NL (coluna J) e o Valor Líquido (coluna H)** na grade do SIGEF e só
+  então marca a NL; se não conferir, nada é cancelado, o motivo vai para a coluna
+  de resultado e a automação segue para a próxima linha. O **motivo** do
+  cancelamento (padrão `0014`, com mudança automática para a 2ª página da tabela
+  de motivos quando o código está lá) e a **observação** (vazia = o texto que o
+  próprio SIGEF preenche para o motivo) são escolhidos em Parâmetros > Cancelar NL.
+  Funciona na planilha (com o modo simulação, que para antes de "Incluir") e na
+  tela **Sem planilha**, no quadro "⑥ Cancelar uma NL". O resultado vai para uma
+  nova coluna das Colunas Retráteis (padrão **O**).
+- 🗑 **Apagar CE** (automação nº 13, "Cancelar CE" no Relatório): apaga a CE de
+  cada linha na tela "Cancelar Saldo de Despesa Certificada". Preenche a unidade
+  gestora (160001) e a gestão (1), pesquisa a CE lida da coluna **I**, marca a
+  caixa "Inativo" (conferindo que ficou marcada) e confirma. Se o SIGEF não achar
+  a CE, ou recusar, **nada é apagado**: o motivo vai para a coluna de resultado e
+  a automação segue para a próxima linha. A célula da CE na planilha **não é
+  apagada** — o resultado ("CE ... cancelada" ou o motivo) vai para uma nova coluna
+  das Colunas Retráteis (padrão **P**). No modo simulação ela pesquisa e marca a
+  caixa, mas para antes de confirmar. Também funciona na tela **Sem planilha**,
+  no quadro "⑦ Apagar uma CE".
+- 🛡 A leitura do Excel agora tenta de novo quando ele está ocupado (ex: uma
+  célula em edição), em vez de devolver a planilha "vazia".
 
 ## Novidades da versão 7.0
 
@@ -56,6 +188,9 @@ Automate Desktop), usando:
 | 8 | **Gerar OB** | Gera a Ordem Bancária, em lotes de 30. |
 | 9 | **Raspar OB** | *(reservado — ainda não implementado)* |
 | 10 | **Confirmar OB** | *(ainda não implementado)* |
+| 11 | **PP Ordem Cronológica** | A mesma PP, mas pelo caminho *Obedece Ordem Cronológica*: justifica a quebra da ordem (motivo + data + texto) antes de seguir; depois preenche a aba REINF (natureza do rendimento + motivo de não retenção do IRRF 9). |
+| 12 | **Cancelar NL** | Cancela a NL (confere NL e valor líquido antes), com o motivo e a observação definidos nos Parâmetros. Fora da cadeia: usa a CE, a NL e o valor já na planilha. |
+| 13 | **Apagar CE** (Cancelar CE) | Apaga a CE lida da coluna da CE (marca "Inativo" e confirma). Não apaga a célula da planilha: o resultado vai para a coluna P. Fora da cadeia. |
 
 As automações formam uma cadeia: **CE → NL → PP → Raspar contas → OB**.
 Cada etapa lê, da planilha, o número gerado pela etapa anterior.
@@ -82,6 +217,8 @@ corrigir antes de salvar. O padrão de fábrica é:
 | L | OB (gerada pela Gerar OB) |
 | M | Observação da Raspar PP / Resultado da Raspar contas |
 | N | Conferência da Raspar contas |
+| O | Resultado do Cancelar NL (NL cancelada, ou o motivo de não ter cancelado) |
+| P | Resultado do Apagar CE (CE cancelada, ou o motivo de não ter apagado) |
 
 ## Estrutura do projeto
 
@@ -114,12 +251,16 @@ Amigo/
     ├── relatorio.py            # histórico de execuções (historico.json) - aba "Relatório"
     ├── historico_git.py        # commit automático do historico.json no Git
     ├── estatisticas.py         # tempo economizado x tempo manual, projeção de escala - aba "Estatísticas"
+    ├── ordem_cronologica.py    # parâmetros e validação da PP Ordem Cronológica (motivo da quebra, texto, natureza do rendimento)
+    ├── cancelar_nl.py          # parâmetros e validação do Cancelar NL (motivo, observação)
     ├── lancamento_manual.py    # CE -> NL -> PP -> OB com dados digitados, sem planilha - aba "Lançamento Manual"
     ├── menu.py                 # menu principal e execução das automações (terminal)
     └── automacoes/
         ├── ce.py                 # CE + Raspar CE
         ├── nl.py                 # NL + Raspar NL
-        ├── pp.py                 # PP + Raspar PP
+        ├── cancelar_nl.py        # Cancelar NL
+        ├── cancelar_ce.py        # Apagar CE (Cancelar CE)
+        ├── pp.py                 # PP + PP Ordem Cronológica + Raspar PP
         ├── raspar_contas.py      # Raspar contas
         └── ob.py                 # Gerar OB, Raspar OB, Confirmar OB
 ```
@@ -173,6 +314,7 @@ copiar `config.example.json` para `config.json` e preencher à mão:
 | `data` | Data de referência das automações (ex: `30062026`). |
 | `processo` | Número do processo administrativo. |
 | `mes_referencia` | Mês de referência (**sempre o mês anterior**). |
+| `numero_documento` | "Número Documento" da CE (até 20 letras). Vazio = usa o mês referência, como antes. O mês referência continua indo para o Mês de competência e para as observações. Vale também para o ✍ Sem planilha. |
 | `linha_inicial` | Primeira linha da planilha a ser lida. |
 | `caminho_planilha` | Caminho completo do arquivo `.xlsx`. |
 | `aba_planilha` | Nome da aba (vazio = usa a 1ª). |
@@ -180,6 +322,16 @@ copiar `config.example.json` para `config.json` e preencher à mão:
 | `ano_sigef` | Ano do exercício do SIGEF (vazio = usa o ano da `data`). |
 | `observacao_ce` | Texto de observação da CE (vazio = texto padrão). Aceita `{mes}` e `{processo}`. |
 | `observacao_ob` | Texto de observação da OB (vazio = texto padrão). Aceita `{mes}` e `{processo}`. |
+| `pp_oc_motivo` | PP Ordem Cronológica: código do motivo da quebra (`0001` a `0006`). Obrigatório para essa automação. |
+| `pp_oc_justificativa` | PP Ordem Cronológica: texto da justificativa (até 400 letras; aceita `{mes}` e `{processo}`). Obrigatório para essa automação. |
+| `pp_oc_natureza_rendimento` | PP Ordem Cronológica: natureza do rendimento da aba REINF, com 5 números (ex: `17099` = Demais serviços, `14002` = Prêmios...). Obrigatório para essa automação; o programa confere se o código existe na grade do SIGEF. |
+| `cancelar_nl_motivo` | Cancelar NL: código do motivo do cancelamento (padrão `0014`; vazio também usa `0014`). |
+| `cancelar_nl_observacao` | Cancelar NL: texto da observação (vazio = o texto que o SIGEF preenche para o motivo; aceita `{mes}` e `{processo}`). |
+
+A **PP Ordem Cronológica** usa a `data` acima como data de publicação da justificativa.
+Os três campos `pp_oc_*` ficam na aba *Parâmetros* (cartão "PP Ordem Cronológica") e só
+valem para essa automação. No modo simulação ela preenche tudo, mas para antes de
+confirmar a justificativa (a aba REINF não é tocada na simulação).
 
 ## Uso
 
@@ -188,11 +340,11 @@ copiar `config.example.json` para `config.json` e preencher à mão:
 ```bash
 python main_gui.py
 ```
-ou dois cliques em `Amigo.bat`. A janela abre na tela **Início** (escolha entre
-lançar com ou sem planilha) e tem um menu lateral com as telas — **Automações**
+ou dois cliques em `Amigo.bat`. A janela abre na tela **Início** (botão para abrir
+o Chrome do SIGEF e a escolha entre lançar com ou sem planilha) e tem um menu lateral com as telas — **Automações**
 (conectar a planilha e rodar cada etapa), **Lançamento Manual** (ver
 abaixo), **Parâmetros** (data, processo,
-mês de referência, linha inicial, arquivo Excel), **Colunas Retráteis**
+mês de referência e textos; a planilha, a aba e a linha inicial ficam em **Automações**), **Colunas Retráteis**
 (a mesma tabela do modo terminal, com os campos em conflito destacados em
 vermelho e o botão "Salvar colunas" bloqueado até corrigir), **Estatísticas**
 (tempo economizado com a automação frente a uma estimativa de tempo manual
@@ -220,6 +372,12 @@ usada na NL, a NL na PP e a PP na OB (1 OB por pessoa).
   memória" (`lancamento_manual.PlanilhaVirtual`) — a automação normal da
   planilha não muda. Só 1 automação usa o navegador do SIGEF por vez: enquanto
   uma roda, os botões da outra ficam bloqueados.
+- No quadro **⑥ Cancelar uma NL** dá para cancelar uma NL que já existe (CE, NL e
+  valor líquido digitados, ou trazidos de uma pessoa dos Resultados), com o
+  motivo e a observação escolhidos ali. É a mesma automação "Cancelar NL" da
+  planilha e só cancela se a NL e o valor conferirem no SIGEF.
+- No quadro **⑦ Apagar uma CE** dá para apagar uma CE que já existe (número digitado, ou
+  trazido de uma pessoa dos Resultados). É a mesma automação "Apagar CE" da planilha.
 - Tem **parâmetros próprios** (Data, Processo e Mês referência, no mesmo
   formato da aba **Parâmetros**), guardados à parte em `config.json`
   (chave `parametros_lancamento_manual`) — não alteram os da planilha.
@@ -244,7 +402,8 @@ SIGEF nem o Excel: usam um SIGEF de mentira (`tests/sigef_falso.py`) e uma
 planilha em memória, e conferem as automações CE/NL/PP/OB (normal e
 simulação), o botão Parar, o andamento, a virada de ano, os textos de
 observação, a padronização dos dados, a cadeia do Sem planilha, as
-Estatísticas e as Colunas Retráteis.
+Estatísticas e as Colunas Retráteis, a PP Ordem Cronológica, o Cancelar NL, o Apagar CE, a releitura
+automática da planilha, a lista de planilhas/abas e a abertura do Chrome.
 
 ## Licença
 

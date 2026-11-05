@@ -14,14 +14,32 @@ from typing import List, Optional
 
 try:
     import win32com.client as win32
+    import pythoncom
 except ImportError:
     win32 = None
+    pythoncom = None
 
-from . import colunas
+from . import colunas, execucao
+from .cronometro import cronometrado
 from .log import log_info, log_sucesso, log_erro, log_aviso
 
 XL_UP = -4162        # constante COM: Excel.Constants.xlUp
 XL_TO_LEFT = -4159   # constante COM: Excel.Constants.xlToLeft
+
+
+def _iniciar_com_nesta_thread() -> None:
+    """
+    O Windows exige `CoInitialize` em CADA thread que fala com o Excel; as
+    telas conectam a planilha em threads de segundo plano. Sem isso, saía
+    "CoInitialize has not been called" (visto em 05/11, 15:26). Chamar de
+    novo na mesma thread é inofensivo.
+    """
+    if pythoncom is None:
+        return
+    try:
+        pythoncom.CoInitialize()
+    except Exception:
+        pass
 
 
 def _obter_excel_em_execucao():
@@ -32,6 +50,7 @@ def _obter_excel_em_execucao():
     """
     if win32 is None:
         return None
+    _iniciar_com_nesta_thread()
     try:
         return win32.GetActiveObject("Excel.Application")
     except Exception:
@@ -90,13 +109,16 @@ def conectar_planilha(config: dict):
         log_erro("Nenhum arquivo Excel configurado. Use a opção 'Alterar planilha' no menu.")
         return None
 
-    if not os.path.exists(caminho_planilha):
-        log_erro(f"Arquivo não encontrado: {caminho_planilha}")
-        return None
-
     try:
         excel_app = _obter_excel_em_execucao()
         pasta = _localizar_pasta_de_trabalho_aberta(excel_app, caminho_planilha) if excel_app else None
+
+        # O arquivo só precisa existir no disco quando o Amigo vai ABRI-LO:
+        # uma planilha já aberta no Excel (ex: na nuvem, com endereço http)
+        # é reaproveitada mesmo sem caminho de disco.
+        if pasta is None and not os.path.exists(caminho_planilha):
+            log_erro(f"Arquivo não encontrado: {caminho_planilha}")
+            return None
 
         if pasta is None:
             if excel_app is None:
@@ -124,6 +146,147 @@ def conectar_planilha(config: dict):
         return None
 
 
+# ==============================================================================
+# ESCOLHA DA PLANILHA (Parâmetros) E ATUALIZAÇÃO AUTOMÁTICA DOS DADOS
+# ==============================================================================
+
+XL_SHEET_VISIBLE = -1  # constante COM: Excel.XlSheetVisibility.xlSheetVisible
+
+
+def listar_planilhas_abertas() -> List[dict]:
+    """
+    Planilhas (pastas de trabalho) abertas AGORA no Excel do usuário, para a
+    tela Parâmetros mostrar a lista em vez de pedir o caminho digitado.
+
+    Devolve [{"nome": "SETEMBRO.xlsx", "caminho": "C:\\...\\SETEMBRO.xlsx"}, ...].
+    Ficam de fora as que ainda nunca foram salvas (não têm arquivo para o
+    Amigo reabrir) e as ocultas (ex: PERSONAL.XLSB). Sem Excel aberto, devolve
+    lista vazia - nunca levanta erro.
+    """
+    excel_app = _obter_excel_em_execucao()
+    if excel_app is None:
+        return []
+
+    def _ler():
+        encontradas = []
+        for pasta in excel_app.Workbooks:
+            try:
+                if not str(pasta.Path or "").strip():
+                    continue  # nunca foi salva: não existe arquivo
+                try:
+                    if not pasta.Windows(1).Visible:
+                        continue  # pasta de trabalho oculta
+                except Exception:
+                    pass
+                encontradas.append({"nome": str(pasta.Name), "caminho": str(pasta.FullName)})
+            except Exception as erro:
+                if _e_erro_temporario_excel(erro):
+                    raise  # Excel ocupado: quem chamou tenta de novo
+        return encontradas
+
+    try:
+        return executar_escrita_com_retentativa(_ler, max_tentativas=3, espera_inicial=0.5)
+    except Exception as erro:
+        log_aviso(f"Não foi possível listar as planilhas abertas no Excel: {erro}")
+        return []
+
+
+def listar_abas(caminho: str, abrir_se_preciso: bool = False) -> List[str]:
+    """
+    Nomes das abas (folhas) visíveis da planilha `caminho`. Se ela já está
+    aberta no Excel, usa a que está aberta; se não estiver, só a abre
+    (visível, como a conexão normal faz) quando `abrir_se_preciso=True` -
+    é o caso de um arquivo escolhido em "Procurar arquivo". Devolve lista
+    vazia se não conseguir.
+    """
+    if win32 is None or not caminho:
+        return []
+
+    try:
+        excel_app = _obter_excel_em_execucao()
+        pasta = _localizar_pasta_de_trabalho_aberta(excel_app, caminho) if excel_app else None
+
+        if pasta is None:
+            if not abrir_se_preciso or not os.path.exists(caminho):
+                return []
+            if excel_app is None:
+                excel_app = win32.Dispatch("Excel.Application")
+            excel_app.Visible = True
+            pasta = excel_app.Workbooks.Open(os.path.abspath(caminho))
+
+        def _nomes():
+            nomes = []
+            for aba in pasta.Worksheets:
+                try:
+                    if aba.Visible != XL_SHEET_VISIBLE:
+                        continue  # aba oculta
+                except Exception as erro:
+                    if _e_erro_temporario_excel(erro):
+                        raise
+                nomes.append(str(aba.Name))
+            return nomes
+
+        return executar_escrita_com_retentativa(_nomes, max_tentativas=3, espera_inicial=0.5)
+    except Exception as erro:
+        log_aviso(f"Não foi possível listar as abas da planilha: {erro}")
+        return []
+
+
+def _mesmo_arquivo(caminho_a: str, caminho_b: str) -> bool:
+    return os.path.normcase(os.path.abspath(str(caminho_a))) == os.path.normcase(os.path.abspath(str(caminho_b)))
+
+
+def planilha_conectada_confere(worksheet, config: dict) -> bool:
+    """
+    A aba conectada ainda existe (o Excel não foi fechado nem o arquivo
+    trocado) e continua sendo a planilha/aba escolhida nos Parâmetros?
+    Falso significa que é preciso reconectar.
+    """
+    if worksheet is None:
+        return False
+    try:
+        pasta = worksheet.Parent
+        nome_aba = str(worksheet.Name)
+        caminho_atual = str(pasta.FullName)
+    except Exception:
+        return False  # objeto COM morto (Excel/planilha fechados)
+
+    caminho_config = str((config or {}).get("caminho_planilha") or "").strip()
+    if caminho_config and not _mesmo_arquivo(caminho_atual, caminho_config):
+        return False
+
+    aba_config = str((config or {}).get("aba_planilha") or "").strip()
+    try:
+        esperada = aba_config or str(pasta.Worksheets(1).Name)
+    except Exception:
+        return False
+    return nome_aba.lower() == esperada.lower()
+
+
+def recarregar_dados(worksheet, config: dict):
+    """
+    Relê os dados da planilha DO JEITO QUE ESTÃO AGORA no Excel (a partir da
+    "linha inicial"), para que cada automação comece com os números que a
+    anterior acabou de gravar (CE, NL, PP...) sem o usuário precisar clicar
+    em "Conectar planilha" de novo.
+
+    Se a conexão caiu, ou se a planilha/aba escolhida nos Parâmetros mudou
+    desde a última conexão, reconecta sozinho.
+
+    Devolve (worksheet, dados); worksheet None = não foi possível conectar.
+    """
+    config = config or {}
+    if not planilha_conectada_confere(worksheet, config):
+        log_info("Conexão com a planilha refeita (ela foi fechada ou a escolha mudou nos Parâmetros).")
+        worksheet = conectar_planilha(config)
+        if worksheet is None:
+            return None, []
+
+    dados = ler_dados(worksheet, config.get("linha_inicial", 2))
+    return worksheet, dados
+
+
+@cronometrado("Excel: salvar arquivo")
 def salvar_planilha(worksheet):
     """Salva a pasta de trabalho no disco (equivalente ao autosave da nuvem
     do Google Sheets, que não existe no Excel local)."""
@@ -140,7 +303,9 @@ def salvar_planilha(worksheet):
 def obter_ultima_linha(worksheet) -> int:
     """Obtém a última linha preenchida da coluna A."""
     try:
-        ultima_linha = worksheet.Cells(worksheet.Rows.Count, 1).End(XL_UP).Row
+        ultima_linha = executar_escrita_com_retentativa(
+            lambda: worksheet.Cells(worksheet.Rows.Count, 1).End(XL_UP).Row
+        )
         if ultima_linha == 1 and not worksheet.Cells(1, 1).Value:
             ultima_linha = 0
         log_info(f"Última linha preenchida na coluna A: {ultima_linha}")
@@ -150,6 +315,7 @@ def obter_ultima_linha(worksheet) -> int:
         return 0
 
 
+@cronometrado("execução: ler a planilha")
 def ler_dados(worksheet, linha_inicial: int):
     """
     Lê os dados da planilha, da 'linha_inicial' até a última linha
@@ -174,7 +340,9 @@ def ler_dados(worksheet, linha_inicial: int):
     try:
         letra_final = colunas.indice_para_letra_coluna(colunas.COL_ULTIMA_LEITURA)
         intervalo = f"A{linha_inicial}:{letra_final}{ultima_linha}"
-        valores = worksheet.Range(intervalo).Value  # tupla de tuplas (linhas x colunas)
+        # tupla de tuplas (linhas x colunas); com o Excel ocupado (ex: célula
+        # em edição), tenta de novo em vez de devolver a planilha "vazia".
+        valores = executar_escrita_com_retentativa(lambda: worksheet.Range(intervalo).Value)
 
         if valores is None:
             return []
@@ -325,6 +493,7 @@ def salvar_valor_gerado(worksheet, linha: int, coluna: int, valor: str, rotulo: 
 
     try:
         executar_escrita_com_retentativa(_escrever)
+        execucao.marcar_linha_ok(linha)
         if _somente_memoria(worksheet):
             log_sucesso(f"{rotulo} '{valor}' recebido(a) do SIGEF (pessoa {linha}) - fica só na tela, não vai para a planilha.")
             return

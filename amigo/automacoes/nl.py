@@ -4,18 +4,19 @@
 """Automação NL (Nota de Lançamento / Liquidação) e Raspar NL."""
 import time
 
-from .. import colunas
+from .. import colunas, cronometro
 from ..constantes import (
     URL_RASPAR_CE_SIGEF, MARCADOR_URL_RASPAR_CE, URL_NL_SIGEF, MARCADOR_URL_NL,
     TIMEOUT_PADRAO_SIGEF, ano_do_exercicio, url_do_exercicio,
 )
 from ..execucao import (
-    eh_simulado, em_simulacao, informar_progresso, linha_em_execucao, parar_antes_da_linha,
+    eh_simulado, em_simulacao, informar_progresso, linha_em_execucao, parar_antes_da_linha, pular_linha,
 )
 from ..excel import obter_celula, salvar_valor_gerado
 from ..log import log_info, log_sucesso, log_erro, log_aviso
 from ..navegador import (
-    conectar_e_obter_pagina_sigef, aguardar_pagina_estavel, limpar_formulario,
+    pausa_polling, conectar_e_obter_pagina_sigef, aguardar_pagina_estavel, limpar_formulario,
+    garantir_tela_limpa,
     aguardar_campo_preenchido, abrir_popup,
 )
 from ..playwright_compat import sync_playwright, Page, PlaywrightTimeoutError
@@ -180,6 +181,15 @@ def nl(dados, config=None, worksheet=None):
         for indice, linha in enumerate(dados):
             if parar_antes_da_linha(linha_inicial + indice):
                 break
+            if pular_linha(linha_inicial + indice, obter_celula(linha, colunas.COL_NL_GERADA - 1), "NL"):
+                continue  # já feita (ou fora das linhas a refazer): nem abre o SIGEF
+            if not garantir_tela_limpa(page):
+                log_erro(
+                    f"Linha {linha_inicial + indice}: a tela do SIGEF não pôde ser limpa depois "
+                    f"da linha anterior. Automação parada para não reaproveitar dados dela - "
+                    f"confira a tela e rode de novo a partir desta linha."
+                )
+                break
             with linha_em_execucao("NL", worksheet, linha_inicial + indice, colunas.COL_NL_GERADA, indice + 1, len(dados)) as execucao_linha:
                 numero_linha = linha_inicial + indice
 
@@ -200,10 +210,12 @@ def nl(dados, config=None, worksheet=None):
 
                 execucao_linha.tentando()
                 try:
+                    marco = time.monotonic()
                     campo_gestao.fill("00001")
                     campo_ce_pesquisa.fill(extrair_numero_documento(numero_ce).zfill(6))
                     botao_pesquisar.click()
                     aguardar_pagina_estavel(page)
+                    cronometro.somar("NL: pesquisar a CE", time.monotonic() - marco)
 
                     # Verifica se essa despesa certificada JÁ TEM alguma NL
                     # lançada antes de prosseguir - se já existir e o valor
@@ -235,11 +247,13 @@ def nl(dados, config=None, worksheet=None):
                             f"Prosseguindo com o lançamento normal."
                         )
 
+                    marco = time.monotonic()
                     campo_data_vencimento.fill(data_vencimento)
                     botao_adicionar.click()
 
                     if not _selecionar_empenho_por_numero(page, context, extrair_numero_documento(numero_ne)):
                         continue
+                    cronometro.somar("NL: escolher o empenho", time.monotonic() - marco)
 
                     # Requisito obrigatório: manter `press_sequentially()`
                     # exatamente como está - não substituir por `.fill()`.
@@ -269,6 +283,7 @@ def nl(dados, config=None, worksheet=None):
                         total_processadas += 1
                         continue
 
+                    marco = time.monotonic()
                     botao_retencoes.click()
                     botao_menu_n4.click()
                     botao_confirmar.click()
@@ -282,12 +297,15 @@ def nl(dados, config=None, worksheet=None):
                     aguardar_pagina_estavel(page)
 
                     documentos = []
-                    prazo = time.monotonic() + (TIMEOUT_PADRAO_SIGEF / 1000)
+                    inicio_grade = time.monotonic()
+                    prazo = inicio_grade + (TIMEOUT_PADRAO_SIGEF / 1000)
                     while time.monotonic() < prazo:
                         documentos = _extrair_documentos_grade(page)
                         if documentos:
                             break
-                        time.sleep(0.15)
+                        pausa_polling(inicio_grade)
+
+                    cronometro.somar("NL: confirmar e esperar a grade", time.monotonic() - marco)
 
                     if not documentos:
                         total_tabelas = page.locator("#dtgDocumentos").count()

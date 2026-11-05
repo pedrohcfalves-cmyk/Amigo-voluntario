@@ -2,6 +2,7 @@
 # Software proprietário: uso, cópia, modificação e distribuição somente com
 # autorização por escrito do titular. Veja o arquivo LICENSE.
 """Automação Gerar OB (Ordem Bancária, lote de 30 em 30), Raspar OB e Confirmar OB."""
+import time
 from typing import List, Optional
 
 from .. import colunas
@@ -12,12 +13,12 @@ from ..constantes import (
 )
 from ..execucao import (
     eh_simulado, em_simulacao, informar_progresso, parada_pedida, texto_simulado_ok,
-    texto_simulado_problema,
+    texto_simulado_problema, pular_linha, registrar_falha,
 )
 from ..observacoes import montar_observacao
 from ..excel import obter_celula, atualizar_status, salvar_valor_gerado
 from ..log import log_info, log_sucesso, log_erro, log_aviso
-from ..navegador import conectar_e_obter_pagina_sigef, aguardar_pagina_estavel, fechar_paginas, abrir_popup
+from ..navegador import pausa_polling, conectar_e_obter_pagina_sigef, aguardar_pagina_estavel, fechar_paginas, abrir_popup
 from ..playwright_compat import sync_playwright, Page, BrowserContext
 from ..utils import formatar_cpf, formatar_valor_br
 from .nl import _valor_br_para_float
@@ -95,7 +96,11 @@ def _marcar_checkbox_ob(popup: "Page", indice: int) -> bool:
             if checkbox.is_checked():
                 return True
             checkbox.click()
-            popup.wait_for_timeout(150)
+            # Dá até 150ms para a marcação aparecer, mas segue assim que ela
+            # aparece (antes eram sempre 150ms parados, a cada pessoa do lote).
+            inicio = time.monotonic()
+            while not checkbox.is_checked() and time.monotonic() - inicio < 0.15:
+                pausa_polling(inicio)
             if checkbox.is_checked():
                 return True
         except Exception:
@@ -133,6 +138,7 @@ def _anotar_falha_ob(worksheet, item: dict, motivo: str) -> None:
         f"valor {formatar_valor_br(item['valor'])})"
     )
     log_erro(f"Linha {item['numero_linha']}: {mensagem}")
+    registrar_falha(item["numero_linha"], mensagem)
     if em_simulacao():
         mensagem = texto_simulado_problema(mensagem)
     atualizar_status(worksheet, item["numero_linha"], colunas.COL_OB_GERADA, mensagem)
@@ -152,6 +158,8 @@ def _abastecer_lote_ob(dados: List, cursor: int, linha_inicial: int,
         numero_linha = linha_inicial + cursor
         cursor += 1
 
+        if pular_linha(numero_linha, obter_celula(linha, colunas.COL_OB_GERADA - 1), "OB"):
+            continue  # já tem OB (ou fora das linhas a refazer): não entra no lote
         pp_esperado = obter_celula(linha, colunas.COL_OB_PP_ESPERADO)
         cpf_esperado = obter_celula(linha, colunas.COL_OB_CPF)
         valor_bruto = obter_celula(linha, colunas.COL_OB_VALOR)

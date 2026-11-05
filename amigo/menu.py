@@ -11,6 +11,7 @@ submenu de automações (dicionário `amigo.automacoes.PROGRAMAS`).
 import sys
 import traceback
 
+from . import diagnostico
 from .automacoes import PROGRAMAS
 from .colunas import menu_configurar_colunas
 from .config import (
@@ -143,6 +144,7 @@ def menu_principal():
 
 def main():
     """Ponto de entrada da aplicação."""
+    diagnostico.iniciar_monitor()
     try:
         menu_principal()
     except Exception:

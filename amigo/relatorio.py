@@ -37,7 +37,7 @@ HISTORICO_PATH = os.path.join(BASE_DIR, "historico.json")
 CATEGORIA_POR_PROGRAMA = {
     "CE": "CE", "Raspar CE": "CE",
     "NL": "NL", "Raspar NL": "NL",
-    "PP": "PP", "Raspar PP": "PP",
+    "PP": "PP", "Raspar PP": "PP", "PP Ordem Cronológica": "PP", "Cancelar NL": "NL", "Cancelar CE": "CE",
     "Gerar OB": "OB", "Raspar OB": "OB", "Confirmar OB": "OB",
     "Raspar contas": "Conferência",
 }

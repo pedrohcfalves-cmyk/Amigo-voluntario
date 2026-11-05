@@ -11,6 +11,14 @@ import re
 
 DOMINIO_SIGEF = "sigef.sefin.ro.gov.br"  # <-- ambiente de PRODUÇÃO
 
+# Portal do SIGEF (tela de login) - é a página que o botão "Abrir Chrome" da
+# tela Início abre, para o usuário digitar a conta e a senha.
+URL_PORTAL_SIGEF = f"http://{DOMINIO_SIGEF}/sigef/SIGEFPortal.html?p=1"
+
+# Porta de depuração do Chrome: as automações se conectam a ele por aqui
+# (ver `navegador.conectar_navegador_sigef`).
+PORTA_DEPURACAO_CHROME = 9222
+
 # ==============================================================================
 # URLs DO SIGEF (com o ANO DO EXERCÍCIO)
 # ==============================================================================
@@ -33,6 +41,10 @@ MARCADOR_URL_RASPAR_CE = "FINListarDespesaCertificadaGeral"
 # Tela "Liquidar Despesa Certificada" (NL).
 URL_NL_SIGEF = f"http://{DOMINIO_SIGEF}/SIGEF{{ano}}/FIN/FINLiquidarDespesaCertificada.aspx?CdTransacao=160"
 MARCADOR_URL_NL = "FINLiquidarDespesaCertificada"
+URL_CANCELAR_NL_SIGEF = f"http://{DOMINIO_SIGEF}/SIGEF{{ano}}/FIN/FINCancelarLiquidacaoDespesaCertificada.aspx?CdTransacao=1758"
+MARCADOR_URL_CANCELAR_NL = "FINCancelarLiquidacaoDespesaCertificada"
+URL_CANCELAR_CE_SIGEF = f"http://{DOMINIO_SIGEF}/SIGEF{{ano}}/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403"
+MARCADOR_URL_CANCELAR_CE = "FINCancelarSaldoDespesaCertificada"
 
 # Tela "Preparação Pagamento Despesa Empenhada" (PP).
 URL_PP_SIGEF = f"http://{DOMINIO_SIGEF}/SIGEF{{ano}}/FIN/FINPreparacaoPagamentoDespesaEmpenhada.aspx?CdTransacao=250"
@@ -90,6 +102,13 @@ def url_do_exercicio(modelo: str, config=None) -> str:
 
 TIMEOUT_PADRAO_SIGEF = 30000  # 30s
 
+# Teto da espera pela rede ociosa (`networkidle`) em `aguardar_pagina_estavel`.
+# Telas do SIGEF com requisições de fundo nunca ficam ociosas: nelas a espera
+# sempre ia até o teto (antes 5s, a cada chamada). Quando a rede fica ociosa
+# antes, a espera termina na hora - o teto só pesa nas telas que não param.
+# O cronômetro por etapa mostra quantas vezes o teto é atingido.
+TIMEOUT_NETWORKIDLE = 2000  # 2s
+
 # Espera curta para coisas que "podem ou não" acontecer - hoje só o popup do
 # SIGEF que se fecha sozinho após a seleção do item. Curto de propósito: se o
 # popup não fechar, `fechar_paginas()` termina o serviço sem custar 30s.
@@ -104,6 +123,11 @@ TIMEOUT_CLIQUE_GRADE = 8000  # 8s por tentativa
 # o certo é voltar (`#btnVoltar`) e tentar de novo, não ficar 30s parado.
 TIMEOUT_BOTAO_LIMPAR = 5000  # 5s
 TENTATIVAS_CLIQUE_GRADE = 3
+
+# PP Ordem Cronológica: quanto esperar o código do motivo da quebra aparecer
+# na tela da justificativa depois do clique na grade do popup. Se não
+# aparecer, o clique é repetido (o SIGEF às vezes engole o primeiro).
+TIMEOUT_CONFERIR_MOTIVO_QUEBRA = 4000  # 4s por tentativa
 
 # Tamanho do lote da automação "Gerar OB" (quantas linhas da planilha por
 # OB) e trava de segurança contra loop infinito de paginação dentro de 1

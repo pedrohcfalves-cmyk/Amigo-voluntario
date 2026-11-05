@@ -111,14 +111,13 @@ def normalizar_chave_bancaria(valor) -> str:
     if valor is None:
         return ""
 
+    # Defesa contra floats do Excel que escapem de `obter_celula` (74508.0,
+    # ou já em texto "74508.0"). Só ".0": "12.000" é máscara de milhar, não decimal.
+    if isinstance(valor, float) and valor.is_integer():
+        valor = int(valor)
     texto = str(valor).replace("\xa0", " ")
-
-    # Defesa contra floats do Excel que escapem de `obter_celula`
-    # (ex: "74508.0" numa conta digitada sem máscara).
-    if "." in texto:
-        parte_inteira, parte_decimal = texto.split(".", 1)
-        if parte_decimal.strip("0") == "":
-            texto = parte_inteira
+    if re.fullmatch(r"\s*\d+\.0\s*", texto):
+        texto = texto.strip()[:-2]
 
     limpo = re.sub(r"[^0-9A-Za-z]", "", latinizar_homoglifos(texto)).upper()
     if not limpo:

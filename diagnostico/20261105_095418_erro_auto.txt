@@ -1,0 +1,392 @@
+ETAPA: erro_auto
+QUANDO: 05/11/2026 09:54:18
+DETALHE: Erro ao processar a linha 175 da automação CE: Locator.click: Target page, context or browser has been closed
+Call log:
+  - waiting for locator("td.GridLink[onclick*='SelecionarItem']").first
+    - locator resolved to <td class="GridLink" onclick="javascript:SelecionarItem('24836907268', '30350', '10', 'ANTONIO FERREIRA DE SOUZA', '248.369.072-68');">248.369.072-68</td>
+  - attempting click action
+    - waiting for element to be visible, enabled and stable
+    - element is visible, enabled and stable
+    - scrolling into view if needed
+    - done scrolling
+    - performing click action
+
+CHROME: 147.0.7727.56
+ABA FECHADA: False
+URL: http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+TITULO: Manter Despesa Certificada - SIGEF/RO - Sistema Integrado de Planejamento e Gestão Fiscal
+READYSTATE: complete
+JANELA: [1920, 945, 1]
+AGENTE: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+CAMPOS:
+  {'id': 'btnAbaDespesa', 'tipo': 'image', 'valor': '', 'visivel': True}
+  {'id': 'btnAbaCodigoBarra', 'tipo': 'image', 'valor': '', 'visivel': True}
+  {'id': 'btnAbaCentroCusto', 'tipo': 'image', 'valor': '', 'visivel': True}
+  {'id': 'txtCdUnidadeGestora', 'tipo': 'text', 'valor': '160001', 'visivel': True}
+  {'id': 'txtCdGestao_SIGEFPesquisa', 'tipo': 'text', 'valor': '00001', 'visivel': True}
+  {'id': 'txtNuDespesaCertificada', 'tipo': 'text', 'valor': '2026CE', 'visivel': True}
+  {'id': 'txtNuSeq', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'cmbCdTipoDocumento', 'tipo': 'select-one', 'valor': '6', 'visivel': True}
+  {'id': 'txtNuDocumento', 'tipo': 'text', 'valor': '10/2026', 'visivel': True}
+  {'id': 'txtNuSerie', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtNuSubSerie', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtNmModelo', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtDeSigla', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtAIDF', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtCdCredor', 'tipo': 'text', 'valor': '24836907268', 'visivel': True}
+  {'id': 'txtNmCredor_SIGEFPesquisa', 'tipo': 'text', 'valor': 'ANTONIO FERREIRA DE SOUZA', 'visivel': True}
+  {'id': 'txtVlDocumento', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtDtAceite_SIGEFData', 'tipo': 'text', 'valor': '05/11/2026', 'visivel': True}
+  {'id': 'txtDtEmissao_SIGEFData', 'tipo': 'text', 'valor': '05/11/2026', 'visivel': True}
+  {'id': 'txtDtApresentacao_SIGEFData', 'tipo': 'text', 'valor': '05/11/2026', 'visivel': True}
+  {'id': 'chkFlAtestadoRecSouResp', 'tipo': 'checkbox', 'valor': 'on', 'visivel': True}
+  {'id': 'cboMesComp', 'tipo': 'select-one', 'valor': '10', 'visivel': True}
+  {'id': 'txtNuAnoComp', 'tipo': 'text', 'valor': '2026', 'visivel': True}
+  {'id': 'chkFlAtestadoRecOutroResp', 'tipo': 'checkbox', 'valor': 'on', 'visivel': True}
+  {'id': 'txtAtestadorCPF', 'tipo': 'text', 'valor': '047.890.102-01', 'visivel': True}
+  {'id': 'txtAtestadorNome_SIGEFPesquisa', 'tipo': 'text', 'valor': 'PEDRO HENRIQUE CARPENA FARIAS ALVEZ', 'visivel': True}
+  {'id': 'txtDeObservacao', 'tipo': 'textarea', 'valor': 'Gratificação amigo voluntario 10/2026 Processo: 0029.060761/2026-40', 'visivel': True}
+  {'id': 'chkFlStatus', 'tipo': 'checkbox', 'valor': 'on', 'visivel': True}
+  {'id': 'btnManutencao_BtnIncluir', 'tipo': 'image', 'valor': '', 'visivel': True}
+  {'id': 'btnManutencao_BtnAlterar', 'tipo': 'image', 'valor': '', 'visivel': True}
+  {'id': 'btnManutencao_BtnConsultar', 'tipo': 'image', 'valor': '', 'visivel': True}
+MENSAGENS:
+  {'classe': 'SIGEFMensagemErro', 'visivel': True, 'texto': 'Número Documento já cadastrado(a).'}
+AGUARDE: {'existe': False}
+IMAGENS: ['procurar.GIF', 'procurar.GIF', 'procurar.GIF', 'procurar.GIF', 'procurar.GIF', 'listar.GIF', 'limpar.GIF', 'ajuda.GIF', 'Fechar.GIF', '']
+ABAS DO NAVEGADOR:
+  fechada=False  chrome://omnibox-popup.top-chrome/
+  fechada=False  chrome://omnibox-popup.top-chrome/omnibox_popup_aim.html
+  fechada=False  chrome://newtab-footer/
+  fechada=False  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+EVENTOS DA ABA (hora, tipo, texto):
+  09:42:32.183  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:42:35.166  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:42:39.839  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:42:43.428  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:42:46.213  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:42:49.014  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:42:52.387  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:42:55.387  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:42:58.960  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:03.705  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:06.716  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:10.347  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:12.948  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:16.492  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:20.566  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:23.614  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:27.599  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:30.613  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:34.042  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:37.498  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:40.262  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:44.114  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:47.996  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:51.501  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:43:57.290  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:01.937  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:05.082  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:09.135  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:12.693  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:16.353  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:21.447  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:24.830  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:28.810  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:32.388  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:35.691  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:38.743  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:43.446  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:46.671  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:50.409  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:53.464  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:56.695  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:44:59.895  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:02.973  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:06.659  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:10.684  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:13.810  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:17.345  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:20.224  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:23.844  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:27.323  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:30.007  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:32.852  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:35.752  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:39.123  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:43.106  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:46.837  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:49.912  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:53.091  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:45:57.110  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:01.201  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:05.138  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:08.227  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:12.097  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:16.306  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:20.510  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:25.013  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:28.878  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:34.375  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:38.858  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:43.082  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:49.262  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:54.359  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:46:59.710  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:06.245  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:11.856  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:16.394  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:20.944  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:27.265  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:33.901  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:37.982  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:42.675  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:48.656  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:52.878  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:47:58.213  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:03.444  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:07.662  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:11.889  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:15.975  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:21.590  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:25.247  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:32.206  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:37.295  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:41.280  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:45.888  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:49.647  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:54.124  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:48:58.691  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:05.025  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:08.380  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:13.903  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:17.881  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:21.046  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:24.625  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:27.481  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:31.940  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:36.130  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:39.024  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:43.174  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:46.668  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:49.766  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:53.458  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:49:59.587  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:02.959  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:07.089  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:10.398  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:13.937  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:17.809  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:22.104  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:26.624  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:31.773  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:36.378  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:42.916  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:46.574  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:49.994  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:53.456  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:50:57.455  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:00.689  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:06.207  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:09.262  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:13.877  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:17.497  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:22.774  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:27.291  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:30.251  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:33.527  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:37.160  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:40.175  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:45.430  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:50.673  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:53.984  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:51:58.122  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:02.332  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:06.689  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:11.512  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:15.860  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:21.167  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:25.929  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:31.627  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:36.249  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:40.541  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:43.603  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:47.101  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:50.197  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:53.823  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:52:57.521  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:03.078  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:06.480  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:11.278  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:15.665  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:22.457  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:27.693  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:30.685  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:35.495  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:43.829  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:49.149  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:52.378  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:53:56.151  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:54:01.476  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:54:06.552  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:54:10.258  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+  09:54:14.962  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINManterDespesaCertificada.aspx?CdTransacao=121
+TEXTO VISÍVEL DA PÁGINA:
+ Manter Despesa Certificada
+  
+* Unidade Gestora / Gestão		
+	
+Despesa Certificada		
+Tipo Documento	
+Aviso Débito Banco
+Bloquete
+C.I/Ofício
+Contrato
+Cupom Fiscal
+DARE
+DARF
+Diam/Orc. FRM
+Fatura
+GRU
+Nota Fiscal
+Nota Fiscal Avulsa
+Nota Fiscal Eletrônica
+Nota Fiscal Produtor
+Nota Fiscal Serviço
+Outros
+Processo
+	* Número Documento	
+Série		Subsérie	
+Modelo		Sigla	
+AIDF			
+* Favorecido		
+	
+* Valor Documento		* Data Aceite	
+	
+* Data Emissão	
+	
+	* Data Apresentação	
+	
+* Atestado de Recebimento	
+Sou responsável pelo atesto do material/serviço	* Competência	
+Janeiro
+Fevereiro
+Março
+Abril
+Maio
+Junho
+Julho
+Agosto
+Setembro
+Outubro
+Novembro
+Dezembro
+Décimo Terceiro
+	
+
+	
+Outro responsável	Mês	Ano
+
+* CPF Atestador	
+	
+	
+* Observação	
+Situação Registro	Inativo
+* Preenchimento obrigatório
+
+
+	  		  		  		  		  		  	
+
+ 
+
+Número Documento já cadastrado(a).
+============================================================
+DIAGNÓSTICO AUTOMÁTICO
+ERRO: Erro ao processar a linha 175 da automação CE: Locator.click: Target page, context or browser has been closed
+Call log:
+  - waiting for locator("td.GridLink[onclick*='SelecionarItem']").first
+    - locator resolved to <td class="GridLink" onclick="javascript:SelecionarItem('24836907268', '30350', '10', 'ANTONIO FERREIRA DE SOUZA', '248.369.072-68');">248.369.072-68</td>
+  - attempting click action
+    - waiting for element to be visible, enabled and stable
+    - element is visible, enabled and stable
+    - scrolling into view if needed
+    - done scrolling
+    - performing click action
+
+AUTOMAÇÃO/LINHA: CE - linha 175
+ONDE NO CÓDIGO (do mais antigo ao mais recente):
+  ce.py:281 em ce()
+POSSÍVEL CAUSA E O QUE FAZER:
+  - Uma janela do SIGEF fechou no meio do passo (popup que se fechou cedo ou fechada à mão). Não mexa nas janelas do SIGEF enquanto a automação roda.
+  - O credor não foi achado/selecionado. Confira o CPF da linha e se o credor existe no SIGEF.
+ÚLTIMAS MENSAGENS DO LOG:
+  09:52:07 [sucesso] CE '042542' salvo(a) na planilha (linha 144, coluna I).
+  09:52:11 [sucesso] Linha 145: CE '042543' gerada para o CPF 327.480.002-34.
+  09:52:12 [sucesso] CE '042543' salvo(a) na planilha (linha 145, coluna I).
+  09:52:15 [sucesso] Linha 146: CE '042544' gerada para o CPF 028.182.732-00.
+  09:52:16 [sucesso] CE '042544' salvo(a) na planilha (linha 146, coluna I).
+  09:52:21 [sucesso] Linha 147: CE '042545' gerada para o CPF 030.560.252-73.
+  09:52:21 [sucesso] CE '042545' salvo(a) na planilha (linha 147, coluna I).
+  09:52:23 [aviso] CPF 952.186.022-72: SIGEF respondeu 'Não há registros a serem listados.'. Pulando para a próxima linha.
+  09:52:26 [sucesso] Linha 149: CE '042546' gerada para o CPF 998.976.522-72.
+  09:52:26 [sucesso] CE '042546' salvo(a) na planilha (linha 149, coluna I).
+  09:52:32 [sucesso] Linha 150: CE '042547' gerada para o CPF 001.131.252-16.
+  09:52:32 [sucesso] CE '042547' salvo(a) na planilha (linha 150, coluna I).
+  09:52:36 [sucesso] Linha 151: CE '042548' gerada para o CPF 818.787.962-91.
+  09:52:36 [sucesso] CE '042548' salvo(a) na planilha (linha 151, coluna I).
+  09:52:40 [sucesso] Linha 152: CE '042549' gerada para o CPF 000.929.123-70.
+  09:52:40 [sucesso] CE '042549' salvo(a) na planilha (linha 152, coluna I).
+  09:52:43 [sucesso] Linha 153: CE '042550' gerada para o CPF 950.634.202-49.
+  09:52:44 [sucesso] CE '042550' salvo(a) na planilha (linha 153, coluna I).
+  09:52:47 [sucesso] Linha 154: CE '042551' gerada para o CPF 879.566.082-87.
+  09:52:47 [sucesso] CE '042551' salvo(a) na planilha (linha 154, coluna I).
+  09:52:50 [sucesso] Linha 155: CE '042552' gerada para o CPF 917.063.942-68.
+  09:52:50 [sucesso] CE '042552' salvo(a) na planilha (linha 155, coluna I).
+  09:52:54 [sucesso] Linha 156: CE '042553' gerada para o CPF 385.510.552-91.
+  09:52:54 [sucesso] CE '042553' salvo(a) na planilha (linha 156, coluna I).
+  09:52:57 [sucesso] Linha 157: CE '042554' gerada para o CPF 774.645.592-15.
+  09:52:58 [sucesso] CE '042554' salvo(a) na planilha (linha 157, coluna I).
+  09:53:03 [sucesso] Linha 158: CE '042555' gerada para o CPF 701.170.432-90.
+  09:53:03 [sucesso] CE '042555' salvo(a) na planilha (linha 158, coluna I).
+  09:53:06 [sucesso] Linha 159: CE '042556' gerada para o CPF 067.634.792-47.
+  09:53:07 [sucesso] CE '042556' salvo(a) na planilha (linha 159, coluna I).
+  09:53:11 [sucesso] Linha 160: CE '042557' gerada para o CPF 025.865.002-88.
+  09:53:12 [sucesso] CE '042557' salvo(a) na planilha (linha 160, coluna I).
+  09:53:15 [sucesso] Linha 161: CE '042558' gerada para o CPF 634.599.492-87.
+  09:53:19 [sucesso] CE '042558' salvo(a) na planilha (linha 161, coluna I).
+  09:53:22 [sucesso] Linha 162: CE '042559' gerada para o CPF 033.131.353-74.
+  09:53:22 [sucesso] CE '042559' salvo(a) na planilha (linha 162, coluna I).
+  09:53:27 [sucesso] Linha 163: CE '042560' gerada para o CPF 419.085.462-04.
+  09:53:28 [sucesso] CE '042560' salvo(a) na planilha (linha 163, coluna I).
+  09:53:30 [sucesso] Linha 164: CE '042561' gerada para o CPF 677.994.182-49.
+  09:53:31 [sucesso] CE '042561' salvo(a) na planilha (linha 164, coluna I).
+  09:53:35 [sucesso] Linha 165: CE '042562' gerada para o CPF 724.166.702-63.
+  09:53:37 [sucesso] CE '042562' salvo(a) na planilha (linha 165, coluna I).
+  09:53:44 [sucesso] Linha 166: CE '042563' gerada para o CPF 825.110.982-53.
+  09:53:45 [sucesso] CE '042563' salvo(a) na planilha (linha 166, coluna I).
+  09:53:49 [sucesso] Linha 167: CE '042564' gerada para o CPF 924.764.222-15.
+  09:53:49 [sucesso] CE '042564' salvo(a) na planilha (linha 167, coluna I).
+  09:53:52 [sucesso] Linha 168: CE '042565' gerada para o CPF 251.070.542-34.
+  09:53:53 [sucesso] CE '042565' salvo(a) na planilha (linha 168, coluna I).
+  09:53:56 [sucesso] Linha 169: CE '' gerada para o CPF 385.430.872-87.
+  09:53:56 [sucesso] CE '' salvo(a) na planilha (linha 169, coluna I).
+  09:54:01 [sucesso] Linha 170: CE '042566' gerada para o CPF 457.105.702-49.
+  09:54:01 [sucesso] CE '042566' salvo(a) na planilha (linha 170, coluna I).
+  09:54:03 [aviso] CPF 490.658.079-34: SIGEF respondeu 'Não há registros a serem listados.'. Pulando para a próxima linha.
+  09:54:06 [sucesso] Linha 172: CE '042567' gerada para o CPF 829.937.182-15.
+  09:54:07 [sucesso] CE '042567' salvo(a) na planilha (linha 172, coluna I).
+  09:54:10 [sucesso] Linha 173: CE '042568' gerada para o CPF 645.882.702-49.
+  09:54:10 [sucesso] CE '042568' salvo(a) na planilha (linha 173, coluna I).
+  09:54:15 [sucesso] Linha 174: CE '' gerada para o CPF 930.999.242-53.
+  09:54:15 [sucesso] CE '' salvo(a) na planilha (linha 174, coluna I).
+  09:54:18 [erro] Erro ao processar a linha 175 da automação CE: Locator.click: Target page, context or browser has been closed
+Call log:
+  - waiting for locator("td.GridLink[onclick*='SelecionarItem']").first
+    - locator resolved to <td class="GridLink" onclick="javascript:SelecionarItem('24836907268', '30350', '1
+TEMPO POR ETAPA ATÉ AGORA:
+  CE: linha completa: 703.5s em 173x (média 4.07s)
+  espera: abrir popup: 219.9s em 174x (média 1.26s)
+  espera: networkidle (rede parou): 91.1s em 175x (média 0.52s)
+  Excel: salvar arquivo: 79.6s em 170x (média 0.47s)
+  execução: conectar ao Chrome e abrir a tela: 0.6s em 1x (média 0.64s)
+  execução: ler a planilha: 0.1s em 1x (média 0.07s)

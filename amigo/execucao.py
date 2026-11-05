@@ -27,29 +27,107 @@ as funções daqui.
 """
 import re
 import threading
+import time
 from contextlib import contextmanager
 
-from .log import adicionar_ouvinte, log_aviso, log_sucesso, remover_ouvinte
+from . import cronometro, diagnostico
+from .log import adicionar_ouvinte, log_aviso, log_info, log_sucesso, remover_ouvinte
 
 MARCA_SIMULADO = "SIMULADO"
 
 _parada = threading.Event()
-_estado = {"simulacao": False}
+_estado = {"simulacao": False, "alvo": None, "puladas_feitas": 0, "linha_atual": None}
 _ouvintes_progresso = []
+_falhas = {}  # numero_linha -> motivo, das linhas que deram erro na última execução
 
 
 # ---- início / fim ----------------------------------------------------------
-def iniciar_execucao(simulacao: bool = False) -> None:
+def iniciar_execucao(simulacao: bool = False, linhas_alvo=None) -> None:
     """Chamada ANTES de rodar uma automação: zera o pedido de parada e liga
-    (ou desliga) o modo simulação."""
+    (ou desliga) o modo simulação.
+
+    `linhas_alvo` (opcional): só essas linhas da planilha são feitas - é o
+    "Refazer as linhas com erro". As outras são puladas sem abrir o SIGEF."""
     _parada.clear()
     _estado["simulacao"] = bool(simulacao)
+    _estado["alvo"] = set(linhas_alvo) if linhas_alvo else None
+    _estado["puladas_feitas"] = 0
+    _falhas.clear()
+    cronometro.zerar()
+    diagnostico.nova_execucao()
 
 
 def finalizar_execucao() -> None:
-    """Chamada DEPOIS da automação: volta ao normal (simulação desligada)."""
+    """Chamada DEPOIS da automação: volta ao normal (simulação desligada) e
+    mostra no log o tempo gasto em cada etapa. As falhas da execução
+    continuam disponíveis em `falhas()` até a próxima começar."""
+    cronometro.registrar_resumo()
+    cronometro.zerar()  # o resumo sai 1 vez só
+    if _estado["puladas_feitas"]:
+        log_info(
+            f"⏭  {_estado['puladas_feitas']} linha(s) já tinham o documento na planilha e foram "
+            f"puladas sem abrir o SIGEF. (Para refazer uma delas, apague o número da célula.)"
+        )
     _parada.clear()
     _estado["simulacao"] = False
+    _estado["alvo"] = None
+    _estado["linha_atual"] = None
+    _estado["puladas_feitas"] = 0
+
+
+# ---- pular linhas / linhas com erro -----------------------------------------
+_REGEX_DOCUMENTO = {}
+
+
+def documento_ja_feito(valor, sigla: str) -> bool:
+    """A célula traz um número de documento desta etapa (ex: "2026NL001234")?
+    Texto de erro, "SIMULADO ..." ou célula vazia não contam."""
+    regex = _REGEX_DOCUMENTO.get(sigla)
+    if regex is None:
+        regex = _REGEX_DOCUMENTO[sigla] = re.compile(rf"\d{{4}}{sigla}\d+", re.IGNORECASE)
+    return bool(regex.fullmatch(str(valor or "").strip()))
+
+
+def pular_linha(numero_linha, documento_atual="", sigla: str = "") -> bool:
+    """Chamada no começo de cada linha, ANTES de qualquer coisa no SIGEF.
+    True quando a linha não precisa ser feita nesta execução:
+
+        - estamos refazendo só as linhas com erro e esta não é uma delas; ou
+        - a coluna de resultado já tem o documento desta etapa (`sigla`):
+          ela já foi feita antes (ex: numa execução que parou no meio).
+    """
+    alvo = _estado["alvo"]
+    if alvo is not None and numero_linha not in alvo:
+        return True
+    if sigla and documento_ja_feito(documento_atual, sigla):
+        _estado["puladas_feitas"] += 1
+        return True
+    return False
+
+
+def registrar_falha(numero_linha, motivo: str) -> None:
+    """Anota que a linha deu erro nesta execução (e por quê)."""
+    _falhas[numero_linha] = _PREFIXO_LINHA.sub("", str(motivo or "").strip()) or "erro sem mensagem"
+
+
+def marcar_linha_ok(numero_linha) -> None:
+    """Chamada quando o documento da linha é gravado na planilha: a linha deu
+    certo (tira de `falhas()`, mesmo que tenha falhado antes num lote)."""
+    _falhas.pop(numero_linha, None)
+    atual = _estado["linha_atual"]
+    if atual is not None and atual.numero_linha == numero_linha:
+        atual.ok = True
+
+
+def falhas() -> dict:
+    """{numero_linha: motivo} das linhas que deram erro na última execução."""
+    return dict(_falhas)
+
+
+def causa_para_usuario(motivo: str) -> str:
+    """Motivo + "o que fazer" (as mesmas dicas do diagnóstico automático)."""
+    dicas = diagnostico.dica_para(motivo)
+    return f"{motivo} → {dicas[0]}" if dicas else motivo
 
 
 # ---- simulação -------------------------------------------------------------
@@ -170,17 +248,26 @@ def linha_em_execucao(etapa, worksheet, numero_linha, coluna, atual, total):
     """
     informar_progresso(atual, total)
     contexto = LinhaEmExecucao(etapa, worksheet, numero_linha, coluna)
-    ouvinte = None
-    if em_simulacao():
-        def ouvinte(nivel, mensagem):
-            if nivel in ("aviso", "erro"):
-                contexto.mensagens.append(mensagem)
-        adicionar_ouvinte(ouvinte)
+
+    # A última mensagem de aviso/erro da linha é o motivo, se ela falhar.
+    def ouvinte(nivel, mensagem):
+        if nivel in ("aviso", "erro"):
+            contexto.mensagens.append(mensagem)
+    adicionar_ouvinte(ouvinte)
+    _estado["linha_atual"] = contexto
+    inicio = time.monotonic()
+    diagnostico.marcar_linha(etapa, numero_linha)
     try:
         yield contexto
     finally:
-        if ouvinte is not None:
-            remover_ouvinte(ouvinte)
+        cronometro.somar(f"{etapa}: linha completa", time.monotonic() - inicio)
+        _estado["linha_atual"] = None
+        remover_ouvinte(ouvinte)
+        if contexto.tentou and not contexto.ok:
+            registrar_falha(
+                numero_linha,
+                contexto.mensagens[-1] if contexto.mensagens else f"a {etapa} não foi concluída",
+            )
         if em_simulacao() and contexto.tentou and not contexto.ok:
             from .excel import atualizar_status
 

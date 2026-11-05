@@ -140,6 +140,20 @@ COL_OB_PP_ESPERADO = COL_RASPAR_CONTA_PP   # Coluna K - PP já gerada
 # o motivo (mesma coluna para os dois casos, igual à COL_PP_GERADA).
 COL_OB_GERADA = 12  # Coluna L
 
+# ---- Coluna da automação "Cancelar NL" ----------------------------------
+# Entrada (base 0): a Cancelar NL lê a CE (COL_NL_CE), a NL a cancelar
+# (COL_PP_NL) e o valor (COL_CE_VALOR) - as MESMAS colunas das outras
+# automações, para nunca comparar contra colunas diferentes.
+# Saída (base 1, usada com `worksheet.Cells`): o resultado do cancelamento
+# ("NL ... cancelada" ou o motivo de não ter cancelado). A coluna da NL
+# NÃO é apagada: continua mostrando a NL que existiu.
+COL_CANCELAR_NL_RESULTADO = 15  # Coluna O
+
+# ---- Coluna da automação "Cancelar CE" (apagar a CE) --------------------
+# Entrada (base 0): lê só a CE (COL_NL_CE). Saída (base 1): "CE ... cancelada"
+# ou o motivo de não ter apagado. A CE da planilha NÃO é apagada da célula.
+COL_CANCELAR_CE_RESULTADO = 16  # Coluna P
+
 
 # ==============================================================================
 # COLUNAS RETRÁTEIS (configuráveis pelo usuário no menu)
@@ -188,6 +202,8 @@ CAMPOS_COLUNAS_AVANCADAS = [
     ("raspar_pp_observacao", "Observação da Raspar PP", "M"),
     ("raspar_conta_resultado", "Resultado (banco/agência/conta) da Raspar contas", "M"),
     ("raspar_conta_conferencia", "Conferência ('Igual'/'Diferente') da Raspar contas", "N"),
+    ("cancelar_nl_resultado", "Resultado do Cancelar NL (NL cancelada, ou o motivo de não ter cancelado)", "O"),
+    ("cancelar_ce_resultado", "Resultado do Cancelar CE (CE apagada, ou o motivo de não ter apagado)", "P"),
 ]
 
 TODOS_OS_CAMPOS_COLUNAS = CAMPOS_COLUNAS_BASICAS + CAMPOS_COLUNAS_ENCADEADAS + CAMPOS_COLUNAS_AVANCADAS
@@ -226,7 +242,8 @@ def aplicar_colunas(colunas: dict) -> None:
     global COL_RASPAR_PP_OBSERVACAO
     global COL_RASPAR_CONTA_VALOR, COL_RASPAR_CONTA_PP, COL_RASPAR_CONTA_BANCO
     global COL_RASPAR_CONTA_AGENCIA, COL_RASPAR_CONTA_CONTA
-    global COL_RASPAR_CONTA_RESULTADO, COL_RASPAR_CONTA_CONFERENCIA
+    global COL_RASPAR_CONTA_RESULTADO, COL_RASPAR_CONTA_CONFERENCIA, COL_CANCELAR_NL_RESULTADO
+    global COL_CANCELAR_CE_RESULTADO
     global COL_OB_CPF, COL_OB_VALOR, COL_OB_PP_ESPERADO, COL_OB_GERADA
     global COL_COLUNA_MINIMA, COL_ULTIMA_LEITURA
 
@@ -258,6 +275,8 @@ def aplicar_colunas(colunas: dict) -> None:
     raspar_pp_observacao1 = indice_base1("raspar_pp_observacao")
     raspar_conta_resultado1 = indice_base1("raspar_conta_resultado")
     raspar_conta_conferencia1 = indice_base1("raspar_conta_conferencia")
+    cancelar_nl_resultado1 = indice_base1("cancelar_nl_resultado")
+    cancelar_ce_resultado1 = indice_base1("cancelar_ce_resultado")
 
     # ---- Entrada (base 0 - lidas de `linha[indice]` via `obter_celula`) ----
     COL_CE_CPF = cpf1 - 1
@@ -290,6 +309,8 @@ def aplicar_colunas(colunas: dict) -> None:
     COL_RASPAR_PP_OBSERVACAO = raspar_pp_observacao1
     COL_RASPAR_CONTA_RESULTADO = raspar_conta_resultado1
     COL_RASPAR_CONTA_CONFERENCIA = raspar_conta_conferencia1
+    COL_CANCELAR_NL_RESULTADO = cancelar_nl_resultado1
+    COL_CANCELAR_CE_RESULTADO = cancelar_ce_resultado1
 
     # A "coluna mínima" para localizar uma coluna livre sempre começou no
     # mesmo lugar da coluna de Valor - continua assim, só que dinâmica.
@@ -303,7 +324,7 @@ def aplicar_colunas(colunas: dict) -> None:
     # entrar aqui; isso mantém o intervalo padrão idêntico ao "A:L" fixo de
     # sempre, e só o amplia se o usuário mover um campo LIDO para além de L.
     COL_ULTIMA_LEITURA = max(
-        cpf1, nota_empenho1, banco1, agencia1, conta1, valor1, ce1, nl1, pp1,
+        cpf1, nota_empenho1, banco1, agencia1, conta1, valor1, ce1, nl1, pp1, ob1,
         12,  # nunca menor que o intervalo padrão original (A:L)
     )
 
@@ -385,6 +406,8 @@ NOMES_CURTOS_COLUNAS = {
     "raspar_pp_observacao": "Obs. Raspar PP",
     "raspar_conta_resultado": "Resultado Raspar contas",
     "raspar_conta_conferencia": "Conferência Raspar contas",
+    "cancelar_nl_resultado": "Resultado Cancelar NL",
+    "cancelar_ce_resultado": "Resultado Cancelar CE",
 }
 
 GRUPOS_CAMPOS_COLUNAS = {

@@ -1,0 +1,34 @@
+QUANDO: 05/11/2026 16:55:02
+(sem tela do SIGEF disponível neste erro)
+============================================================
+DIAGNÓSTICO AUTOMÁTICO
+ERRO: Erro ao conectar à tela de cancelamento de liquidação do SIGEF: : net::ERR_NAME_NOT_RESOLVED at http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarLiquidacaoDespesaCertificada.aspx?CdTransacao=1758
+Call log:
+  - navigating to "http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarLiquidacaoDespesaCertificada.aspx?CdTransacao=1758", waiting until "load"
+
+ONDE NO CÓDIGO (do mais antigo ao mais recente):
+  cancelar_nl.py:399 em cancelar_nl()
+POSSÍVEL CAUSA E O QUE FAZER:
+  (sem causa conhecida - envie este relatório e as fotos para análise)
+ÚLTIMAS MENSAGENS DO LOG:
+  16:52:35 [info] Interface gráfica pronta.
+  16:54:47 [sucesso] Reaproveitando arquivo Excel já aberto: OUTUBRO_CORRIGIDA.xlsx
+  16:54:47 [sucesso] Conectado à aba 'Planilha1'.
+  16:54:47 [info] Última linha preenchida na coluna A: 1996
+  16:54:47 [sucesso] 1712 linha(s) lida(s) do intervalo A285:L1996.
+  16:54:52 [sucesso] Reaproveitando arquivo Excel já aberto: OUTUBRO_CORRIGIDA.xlsx
+  16:54:52 [sucesso] Conectado à aba 'Planilha1'.
+  16:54:52 [info] Última linha preenchida na coluna A: 1996
+  16:54:52 [sucesso] 1709 linha(s) lida(s) do intervalo A288:L1996.
+  16:55:01 [info] Iniciando automação: Cancelar NL...
+  16:55:01 [info] Última linha preenchida na coluna A: 1996
+  16:55:01 [sucesso] 1709 linha(s) lida(s) do intervalo A288:L1996.
+  16:55:01 [info] Planilha atualizada: 1709 linha(s) lida(s), a partir da linha 288.
+  16:55:01 [info] Cancelar NL: motivo 0013 - NOTA FISCAL INCORRETA. Observação: o texto que o SIGEF preencher para o motivo.
+  16:55:01 [info] Exercício do SIGEF: 2026.
+  16:55:02 [erro] Erro ao conectar à tela de cancelamento de liquidação do SIGEF: : net::ERR_NAME_NOT_RESOLVED at http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarLiquidacaoDespesaCertificada.aspx?CdTransacao=1758
+Call log:
+  - navigating to "http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarLiquidacaoDespes
+TEMPO POR ETAPA ATÉ AGORA:
+  execução: conectar ao Chrome e abrir a tela: 0.3s em 1x (média 0.31s)
+  execução: ler a planilha: 0.0s em 1x (média 0.04s)

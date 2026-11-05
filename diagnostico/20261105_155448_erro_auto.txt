@@ -1,0 +1,164 @@
+ETAPA: erro_auto
+QUANDO: 05/11/2026 15:54:48
+DETALHE: Não foi possível limpar o formulário nem pelo 'Voltar': : Timeout 5000ms exceeded.
+Call log:
+  - waiting for locator("#btnVoltar").first to be visible
+
+CHROME: 156.0.8078.80
+ABA FECHADA: False
+URL: http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+TITULO: SIGEF - Sistema Integrado de Planejamento e Gestão Fiscal
+READYSTATE: complete
+JANELA: [1280, 665, 1.5]
+AGENTE: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36
+CAMPOS:
+  {'id': 'txtCdUnidadeGestora', 'tipo': 'text', 'valor': '160001', 'visivel': True}
+  {'id': 'txtCdGestao_SIGEFPesquisa', 'tipo': 'text', 'valor': '00001', 'visivel': True}
+  {'id': 'txtDespesaCertificadaPrefixo', 'tipo': 'text', 'valor': '2026CE', 'visivel': True}
+  {'id': 'txtDespesaCertificadaNumero_SIGEFPesquisa', 'tipo': 'text', 'valor': '042701', 'visivel': True}
+  {'id': 'btnPesquisar', 'tipo': 'image', 'valor': '', 'visivel': True}
+  {'id': 'txtTipoDocumento', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtNuDocumento', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtFavorecido', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtVlDocumento', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtSituacao', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'txtVlTotalLiquidado', 'tipo': 'text', 'valor': '', 'visivel': True}
+  {'id': 'chkFlInativo', 'tipo': 'checkbox', 'valor': 'on', 'visivel': True}
+  {'id': 'btnConfirmar', 'tipo': 'image', 'valor': '', 'visivel': True}
+  {'id': 'btnLimpar', 'tipo': 'image', 'valor': '', 'visivel': True}
+MENSAGENS:
+  {'classe': 'SIGEFMensagemErro', 'visivel': True, 'texto': 'Não é possível confirmar a operação sem pesquisar previamente.'}
+AGUARDE: {'existe': True, 'visivel': False}
+IMAGENS: ['procurar.GIF', 'procurar.GIF', 'aguarde.gif', 'Ajuda.GIF', 'Fechar.GIF']
+ABAS DO NAVEGADOR:
+  fechada=False  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+EVENTOS DA ABA (hora, tipo, texto):
+  15:54:04.182  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:04.529  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:15.038  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:15.326  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:15.655  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:26.132  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:26.409  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:26.730  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:37.578  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:37.914  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+  15:54:38.239  navegou  http://sigef.sefin.ro.gov.br/SIGEF2026/FIN/FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403
+TEXTO VISÍVEL DA PÁGINA:
+ Cancelar Saldo Despesa Certificada
+* Unidade Gestora / Gestão	 	
+	
+
+* Despesa Certificada		
+	
+	
+Tipo Documento		Número Documento	
+Favorecido	
+Valor Documento		Situação	
+Valor Total Liquidado	
+Situação Registro	Inativo
+* Preenchimento obrigatório
+	
+Não é possível confirmar a operação sem pesquisar previamente.
+	   
+============================================================
+DIAGNÓSTICO AUTOMÁTICO
+ERRO: Não foi possível limpar o formulário nem pelo 'Voltar': : Timeout 5000ms exceeded.
+Call log:
+  - waiting for locator("#btnVoltar").first to be visible
+
+AUTOMAÇÃO/LINHA: Cancelar CE - linha 288
+ONDE NO CÓDIGO (do mais antigo ao mais recente):
+  cancelar_ce.py:193 em cancelar_ce()
+  cancelar_ce.py:43 em _voltar_ao_comeco()
+POSSÍVEL CAUSA E O QUE FAZER:
+  - O SIGEF demorou mais que o prazo ou um botão/campo mudou de lugar. Olhe o .png: tela normal = SIGEF lento (rode de novo só as linhas que faltam); tela diferente da esperada = o SIGEF mudou o layout.
+ÚLTIMAS MENSAGENS DO LOG:
+  15:50:24 [info] Iniciando automação: Cancelar NL...
+  15:50:24 [info] Última linha preenchida na coluna A: 1996
+  15:50:24 [sucesso] 1712 linha(s) lida(s) do intervalo A285:L1996.
+  15:50:24 [info] Planilha atualizada: 1712 linha(s) lida(s), a partir da linha 285.
+  15:50:24 [info] Cancelar NL: motivo 0013 - NOTA FISCAL INCORRETA. Observação: o texto que o SIGEF preencher para o motivo.
+  15:50:25 [info] Exercício do SIGEF: 2026.
+  15:50:27 [info] Linha 285: NL 2026NL146042 (valor líquido 1.260,00) confere com a planilha. Marcando para cancelar.
+  15:50:31 [sucesso] Linha 285: NL '2026NL146042' cancelada (motivo 0013).
+  15:50:31 [sucesso] Cancelamento da NL 'NL 2026NL146042 cancelada (motivo 0013)' salvo(a) na planilha (linha 285, coluna O).
+  15:50:32 [info] Linha 286: NL 2026NL146043 (valor líquido 1.260,00) confere com a planilha. Marcando para cancelar.
+  15:50:36 [sucesso] Linha 286: NL '2026NL146043' cancelada (motivo 0013).
+  15:50:36 [sucesso] Cancelamento da NL 'NL 2026NL146043 cancelada (motivo 0013)' salvo(a) na planilha (linha 286, coluna O).
+  15:50:36 [info] Linha 287: NL 2026NL146044 (valor líquido 1.330,00) confere com a planilha. Marcando para cancelar.
+  15:50:40 [aviso] Parada pedida: a automação vai terminar a linha atual e parar.
+  15:50:40 [sucesso] Linha 287: NL '2026NL146044' cancelada (motivo 0013).
+  15:50:40 [sucesso] Cancelamento da NL 'NL 2026NL146044 cancelada (motivo 0013)' salvo(a) na planilha (linha 287, coluna O).
+  15:50:40 [aviso] Parada pedida pelo usuário: a automação parou antes da linha 288. Esta linha e as seguintes não foram feitas.
+  15:50:40 [sucesso] Automação Cancelar NL concluída: 3 de 1712 linha(s) processada(s).
+  15:50:40 [sucesso] Automação 'Cancelar NL' finalizada.
+  15:50:40 [info] Tempo por etapa (maiores primeiro):
+    Cancelar NL: linha completa: 13.7s em 3x (média 4.58s)
+    espera: clicar e aguardar recarga: 3.9s em 9x (média 0.44s)
+    espera: recarga da página (postback): 1.2s em 9x (média 0.13s)
+    execução: conectar ao Chrome e abrir a tela: 0.7s em 1x (média 0.71s)
+
+  15:51:34 [sucesso] Reaproveitando arquivo Excel já aberto: OUTUBRO_CORRIGIDA.xlsx
+  15:51:34 [sucesso] Conectado à aba 'Planilha1'.
+  15:51:34 [info] Última linha preenchida na coluna A: 1996
+  15:51:34 [sucesso] 1712 linha(s) lida(s) do intervalo A285:L1996.
+  15:52:39 [sucesso] Reaproveitando arquivo Excel já aberto: OUTUBRO_CORRIGIDA.xlsx
+  15:52:39 [sucesso] Conectado à aba 'Planilha1'.
+  15:52:39 [info] Última linha preenchida na coluna A: 1996
+  15:52:39 [sucesso] 1712 linha(s) lida(s) do intervalo A285:L1996.
+  15:53:47 [sucesso] Reaproveitando arquivo Excel já aberto: OUTUBRO_CORRIGIDA.xlsx
+  15:53:47 [sucesso] Conectado à aba 'Planilha1'.
+  15:53:47 [info] Última linha preenchida na coluna A: 1996
+  15:53:47 [sucesso] 1712 linha(s) lida(s) do intervalo A285:L1996.
+  15:53:52 [info] Iniciando automação: Cancelar CE...
+  15:53:52 [info] Última linha preenchida na coluna A: 1996
+  15:53:52 [sucesso] 1712 linha(s) lida(s) do intervalo A285:L1996.
+  15:53:52 [info] Planilha atualizada: 1712 linha(s) lida(s), a partir da linha 285.
+  15:53:52 [info] Exercício do SIGEF: 2026.
+  15:53:58 [aviso] Botão 'Limpar' não encontrado na tela. Tentando pelo 'Voltar'.
+  15:54:03 [erro] Não foi possível limpar o formulário nem pelo 'Voltar': : Timeout 5000ms exceeded.
+Call log:
+  - waiting for locator("#btnVoltar").first to be visible
+
+  15:54:03 [info] 🩺 Diagnóstico automático guardado em diagnostico/20261105_155403_erro_auto.txt (apaga sozinho em 24h).
+  15:54:04 [sucesso] Linha 285: CE '42698' apagada (cancelada no SIGEF).
+  15:54:04 [sucesso] Cancelamento da CE 'CE 42698 cancelada' salvo(a) na planilha (linha 285, coluna P).
+  15:54:09 [aviso] Botão 'Limpar' não encontrado na tela. Tentando pelo 'Voltar'.
+  15:54:14 [erro] Não foi possível limpar o formulário nem pelo 'Voltar': : Timeout 5000ms exceeded.
+Call log:
+  - waiting for locator("#btnVoltar").first to be visible
+
+  15:54:14 [info] 🩺 Diagnóstico automático guardado em diagnostico/20261105_155414_erro_auto.txt (apaga sozinho em 24h).
+  15:54:15 [sucesso] Linha 286: CE '42699' apagada (cancelada no SIGEF).
+  15:54:15 [sucesso] Cancelamento da CE 'CE 42699 cancelada' salvo(a) na planilha (linha 286, coluna P).
+  15:54:20 [aviso] Botão 'Limpar' não encontrado na tela. Tentando pelo 'Voltar'.
+  15:54:25 [erro] Não foi possível limpar o formulário nem pelo 'Voltar': : Timeout 5000ms exceeded.
+Call log:
+  - waiting for locator("#btnVoltar").first to be visible
+
+  15:54:26 [info] 🩺 Diagnóstico automático guardado em diagnostico/20261105_155425_erro_auto.txt (apaga sozinho em 24h).
+  15:54:26 [sucesso] Linha 287: CE '42700' apagada (cancelada no SIGEF).
+  15:54:27 [sucesso] Cancelamento da CE 'CE 42700 cancelada' salvo(a) na planilha (linha 287, coluna P).
+  15:54:32 [aviso] Botão 'Limpar' não encontrado na tela. Tentando pelo 'Voltar'.
+  15:54:37 [erro] Não foi possível limpar o formulário nem pelo 'Voltar': : Timeout 5000ms exceeded.
+Call log:
+  - waiting for locator("#btnVoltar").first to be visible
+
+  15:54:37 [info] 🩺 Diagnóstico automático guardado em diagnostico/20261105_155437_erro_auto.txt (apaga sozinho em 24h).
+  15:54:38 [erro] Linha 288: SIGEF recusou apagar a CE - Não é possível confirmar a operação sem pesquisar previamente.
+  15:54:38 [sucesso] Status da linha 288 atualizado para 'NÃO CANCELADA: Não é possível confirmar a operação sem pesquisar previamente.'.
+  15:54:40 [aviso] Parada pedida: a automação vai terminar a linha atual e parar.
+  15:54:43 [aviso] Botão 'Limpar' não encontrado na tela. Tentando pelo 'Voltar'.
+  15:54:48 [erro] Não foi possível limpar o formulário nem pelo 'Voltar': : Timeout 5000ms exceeded.
+Call log:
+  - waiting for locator("#btnVoltar").first to be visible
+
+TEMPO POR ETAPA ATÉ AGORA:
+  Cancelar CE: linha completa: 33.8s em 3x (média 11.25s)
+  espera: clicar e aguardar recarga: 1.0s em 4x (média 0.24s)
+  execução: conectar ao Chrome e abrir a tela: 0.7s em 1x (média 0.72s)
+  espera: networkidle (rede parou): 0.5s em 1x (média 0.51s)
+  Excel: salvar arquivo: 0.5s em 4x (média 0.12s)
+  espera: recarga da página (postback): 0.3s em 4x (média 0.09s)
+  execução: ler a planilha: 0.1s em 1x (média 0.06s)

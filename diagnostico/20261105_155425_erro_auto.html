@@ -1,0 +1,218 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN"><html><head>
+    <title>SIGEF - Sistema Integrado de Planejamento e Gestão Fiscal</title>
+    <meta content="Microsoft Visual Studio .NET 7.1" name="GENERATOR">
+    <meta content="C#" name="CODE_LANGUAGE">
+    <meta content="JavaScript" name="vs_defaultClientScript">
+    <meta content="http://schemas.microsoft.com/intellisense/ie5" name="vs_targetSchema">
+    <link href="../Recursos/Controles/Estilo/SIGEFControles.css" type="text/css" rel="stylesheet">
+    <script src="../Recursos/JS/SIGEFForm.js" type="text/javascript"></script>
+    <script src="../Recursos/JS/SIGEFFuncoes.js" type="text/javascript"></script>
+    <script src="../Recursos/Controles/JS/SIGEFControles.js" type="text/javascript"></script>
+    <script src="../Recursos/Controles/JS/SIGEFData.js" type="text/javascript"></script>
+    <script language="javascript" type="text/javascript">
+        var c_strFuncaoClickPesquisarNL = "";
+
+        function AtribuirValidacaoPesquisar() {
+            var btnPesquisar = document.getElementById("txtNotaLancamento_BtnPesquisa");
+            if (!btnPesquisar) { return; }
+            btnPesquisar = btnPesquisar.parentNode;
+            if (!btnPesquisar) { return; }
+            c_strFuncaoClickPesquisar = btnPesquisar.getAttribute("onclick").toString();
+
+            var chrEnter = String.fromCharCode(10);
+
+            while (c_strFuncaoClickPesquisar.indexOf(chrEnter) >= 0) {
+                c_strFuncaoClickPesquisar = c_strFuncaoClickPesquisar.replace(chrEnter, "");
+            }
+
+            c_strFuncaoClickPesquisarNL = c_strFuncaoClickPesquisar.
+                    replace("function anonymous(){", "").
+                    replace("return false;}", "").
+                    replace("txtNotaLancamento_hdn_tooltip",
+				      "document.getElementById('txtNotaLancamento_hdn_tooltip')");
+            btnPesquisar.onclick = new Function("ClickComValidacaoNL();");
+        }
+
+        function ClickComValidacaoNL() {
+            var lblMensagem = document.getElementById('divMensagem');
+
+            if (lblMensagem) {
+                lblMensagem = lblMensagem.getElementsByTagName("TD")[0];
+            } else {
+                return;
+            }
+
+            var txtCdUnidadeGestora = document.getElementById("txtCdUnidadeGestora");
+            var txtCdGestao = document.getElementById("txtCdGestao_SIGEFPesquisa");
+
+            if (txtCdUnidadeGestora.value.length == 0) {
+                lblMensagem.className = "SIGEFMensagemErro";
+                lblMensagem.innerHTML = c_strMsgUGGestaoObrigatorio;
+                setTimeout("document.getElementById('" +
+                        txtCdUnidadeGestora.id + "').focus()", 200);
+                return false;
+            }
+
+            if (txtCdGestao.value.length == 0) {
+                lblMensagem.className = "SIGEFMensagemErro";
+                lblMensagem.innerHTML = c_strMsgUGGestaoObrigatorio;
+                setTimeout("document.getElementById('" +
+                        txtCdGestao.id + "').focus()", 200);
+                return false;
+            }
+
+            lblMensagem.innerHTML = "";
+
+            PesquisarClick('../FIN/FINPesquisarDespesaCertificada.aspx',
+                new Array('txtDespesaCertificadaNumero_SIGEFPesquisa', 'txtCdUnidadeGestora', 'txtCdGestao_SIGEFPesquisa', 'txtDespesaCertificadaPrefixo'),
+                document.getElementById('txtDespesaCertificadaNumero_SIGEFPesquisa').value, document.getElementById('txtDespesaCertificadaNumero_hdn_tooltip'));
+        }
+    </script>
+</head>
+<body>
+    <form name="Form1" method="post" action="./FINCancelarSaldoDespesaCertificada.aspx?CdTransacao=1403" id="Form1">
+<div>
+<input type="hidden" name="txtDespesaCertificadaPrefixo_hdn_tooltip" id="txtDespesaCertificadaPrefixo_hdn_tooltip" value="" style="">
+<input type="hidden" name="__VSTATE" id="__VSTATE" value="H4sIAAAAAAAEAN1YS2/bRhCGiKzlZ2THifIoQBIpECWN7VBuoNQx2lSmqVitrBgS4wK9CGvuStqY4qrLpWJfCvTY39FD23Nvvfpn9dAOKdqVZD1cxymaCpBEcXeG8/jmm1n9mUjdSSC1VjO5JwV3/Qr9LmCC7nFfbmHn8Gt6XKulp9D8gfT2qA9rPhZo3mkeFtyihyXr8GgNxOtMtGBtBn6VWKsNl9NwmX8TEBzdLFCniUUKza1mjWcb64aRe/oslV5Ur+9Xa+a2XcmXq3kz/0r5Y1a9AbeqdsUu2q9Lr/byL4vlPLpvYs+hLhZ6FbuE69vUb1Mf6yYVktWZgwlWl0Buq1TuShSKpZ18U13Y/6bgxqbzoKEu72OXESxp6Cn15S4nVEmo6f2qnbetGkjZlVc1k7yENcxRIquqg0uvPVBAaLiDC4ymsjnDMLLq/f595SA2scdCNL9urOdMy3i6ntvYSCtKIkXSKnym0oq6YDMZuHyt+3URhwlREIheU6/Z9EieGZK0OXdt1kb3q9QRVGLBsE6oboFHoIhg3SKBg09+PvmJp2+qs9xr8cCnPJBo6S3zCH+7Bjtl4H+e0TNqknuAgtdtdC8fSG7jgwBseiibzF/JrdAO9eSjTXWBew4gCKxoUS9Ad9/gDvYdwdryuQ4WBMLT69j16Waoro19ScftmTu1qEMF2hkwqejVuWhR3Tz5jbBG5E6cED3OiP4kugLvMpuxYikCqk5xb8sNBPpyyJMLoBNDpAAdXJSDFhXM4V0v9cjJFT2zEb0y4C7y5bFL0VLo8CrgqeE9F6zRlJF7Be4EPnrW85AKbYWufEsF9y1AIhUEj9QNzhOBG3AbnB8TpNkoL3uC+j76JTFkXxfoYps1mBzpyr8tR5QkQF6pD35AAWizKGlTKFIBqNTmhmBRWxgTEO36uMUU+moEjvg/R5K2iF68C4YgDtoSWuxBj0vrclO7gXKXQE2obXmc7zf7wHjhdIVgnOHeIT2GsHkI9+g4awVdpo/55mFGHslT5qxViy+twunGDCjtXWwSryZBSrJ2Jn5siI25kM20GTTVpUltlqZvDEfCPPpiNB3pUBXUc5rUxK02D7lxwMHco4lw2R4Jl/LJ75DaCC5DOLkfKGMBOwwCt9D3PQLnw3u+p4CvdXbE/w5jVygC4Q4jhHrjBftyMQFKIekAHtoR6RijQWVigR3gr96oh/ldGF775H3U+9UkcBFZkyr9QrQOyT7fLaDgs+cLfhd+Q/xGappQ659dlpoBez8kLlbk58EU0d3woh+5eQQJpEJAKGEndVzmHKIXlg+zBaHFVsMCTQLKPUNYZ5d6PrTJFlhuHbGDvuUGq+cbARaERi1nOWovM2g534EhUN8++fUA4qBvwYDFRxHMBHR9MiABkQHF0Plh/pEDc8e0xAewmx4hZTU7iRI0JxA+F88JrePAlZtDGOJBLLPlcgBdnFbsYN5fbuMreVpQGAY99xidXRHldhyoZNZ4ElLwJYOzOiBxWnDD46Pd+Q/FRbvbG4+P4njcMSvFqg2HCj2/l69YZnEbrkr7VvWSAXowIFHAHS6ow8gHExktOnfM7OKjEvUasqncgjBNZ9fWc8aKYYzi83n0Y0LvpZjePh2R6SA5rQE39b5XIqrqJ+Bd7kWHnEFmCzeeGxLWs6dTwqQkPR6wP3rWO2FYH52puCG8j1R9HIP4ehnmWL3EgJthxsVXBN0qnFa7R8kPBbqZaMi8FyH22v8GrdmhaLW5xO5Zzj8czD5OLYZ/iSTNJnUOKWkQeCnZ6G+SpOXhA5eSJoD69hUMB59G48ZVqPoLZh6Ynk0TAAA=" style="">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="" style="">
+</div>
+
+<link href="../Recursos/Controles/Estilo/SIGEFControles.css?v1.1.7" type="text/css" rel="stylesheet"><script src="../Recursos/Controles/JS/SIGEFControles.js?v1.1.1" type="text/javascript"></script><script src="../Recursos/JS/SIGEFForm.js?v1.1.13" type="text/javascript"></script><script src="../Recursos/Controles/JS/SIGEFData.js?v1.1.2" type="text/javascript"></script><script type="text/javascript" language="javascript">var c_strMsgUGGestaoObrigatorio = "O campo Unidade Gestora / Gestão é obrigatório.";</script>
+<script type="text/javascript">
+//<![CDATA[
+function ExibirDivAguarde(){var elemento = document.getElementById('divAguarde');elemento.style.visibility = 'visible';elemento.focus();}//]]>
+</script>
+
+        <table id="tblTitulo" cellspacing="0" cellpadding="0" width="100%" border="0">
+            <tbody><tr>
+                <td valign="top" height="31">
+                    <span id="SIGEFTitulo1"><table width="100%"><tbody><tr><td class="SIGEFTitulo" background="/SIGEF/Recursos/Controles/Imagens/fundo.gif" align="center" id="TD_TituloTransacao">&nbsp;Cancelar Saldo Despesa Certificada</td></tr></tbody></table></span>
+                </td>
+            </tr>
+        </tbody></table>
+
+        <table id="tblPesquisa" cellspacing="0" cellpadding="0" width="100%" border="0">
+            <tbody><tr>
+                <td width="650px">
+                    <table cellspacing="0" cellpadding="0" width="630px" border="0">
+                        <tbody><tr>
+                            <td width="146px" align="right" style="padding-right: 9px;">
+                                <span id="lblCdContratante" class="SIGEFLabel_Padrao">* Unidade Gestora / Gestão</span></td>
+                            <td width="47px" valign="bottom">
+                                <input name="txtCdUnidadeGestora" type="text" value="160001" maxlength="6" id="txtCdUnidadeGestora" title="Secretaria de Estado da Educação" class="SIGEFTextBox" onmouseout="window.status=' '" onkeyup="AutoTabular(this,6,event);" oncontextmenu="javascript: return false;" onpaste="javascript: return false;" onmouseover="window.status='Informe Código da Unidade Gestora / Gestão';return true" onblur="javascript: return FormatarValorNumerico(this, event, '999999');" onfocus="javascript:RemoverZerosEsquerda(this, event, '999999');" ondragenter="javascript: return false;" onkeypress="javascript: return ValidarDigito(this, event, '999999');javascript: return ValidarDigito(this, event, '999999');javascript: return ValidarDigito(this, event, '999999');" style="width: 50px; text-align: right;">&nbsp;</td>
+                            <td valign="bottom">
+                                <span id="txtCdGestao" size="5" style="display:inline-block;width:70px;"><table cellspacing="0" cellpadding="0" border="0" style="width:70px;border-collapse:collapse;">
+	<tbody><tr>
+		<td align="right" valign="middle"><input name="txtCdGestao$SIGEFPesquisa" type="text" value="00001" maxlength="5" id="txtCdGestao_SIGEFPesquisa" title="Tesouro" class="SIGEFPesquisa" onmouseout="window.status=' '" oncontextmenu="javascript: return false;" onpaste="javascript: return false;" onmouseover="window.status='Informe o Código da Unidade Gestora / Gestão';return true" onblur="javascript: return FormatarValorNumerico(this, event, '99999');" onfocus="javascript:RemoverZerosEsquerda(this, event, '99999');" ondragenter="javascript: return false;" onkeypress="javascript: return ValidarDigito(this, event, '99999');" onkeydown="javascript:PesquisarLimparToolTip('txtCdGestao_SIGEFPesquisa', 'txtCdGestao_hdn_tooltip', event);" style="color: black; width: 50px; text-align: left;"></td><td valign="bottom"><a href="#" id="txtCdGestao_lnkBtnPesquisa" style="CURSOR:HAND" onfocus="window.status=''" onclick="PesquisarClick('../ADM/ADMPesquisarUnidadeGestoraGestao.aspx',new Array('txtCdGestao_SIGEFPesquisa','txtCdUnidadeGestora'),document.getElementById('txtCdGestao_SIGEFPesquisa').value ,'txtCdGestao_hdn_tooltip'); return false;" onmouseover="window.status=' '; return true;" onmouseout="window.status=' '; return true;"><img src="/SIGEF/Recursos/Controles/Imagens/procurar.GIF" id="txtCdGestao_BtnPesquisa" alt="Pesquisa" title="Pesquisa" border="0"></a><input type="hidden" id="txtCdGestao_hdn_tooltip" name="txtCdGestao_hdn_tooltip" value="" style=""></td>
+	</tr>
+</tbody></table></span></td>
+                        </tr>
+                        <tr>
+                            <td width="146px" align="right" style="padding-right: 9px;">
+                                <span id="lblDespesaCertificada" class="SIGEFLabel_Padrao">* Despesa Certificada</span></td>
+                            <td width="47px" valign="bottom">
+                                <input name="txtDespesaCertificadaPrefixo" type="text" value="2026CE" maxlength="6" id="txtDespesaCertificadaPrefixo" class="SIGEFTextBox" onmouseout="window.status=' '" onkeyup="AutoTabular(this,6,event); PreencheCampoTexto(this, event, 6);" onpaste="javascript: return false;" onmouseover="window.status='Informe o Número da Despesa Certificada';return true" oncontextmenu="javascript: return false;" onkeydown="javascript:LimparToolTip('txtDespesaCertificadaPrefixo', event);LimparValorHidden('txtDespesaCertificadaPrefixo_hdn_tooltip');" ondragenter="javascript: return false;" onkeypress="javascript: return ValidarCaracter(this, event);" style="width: 50px; text-align: left;">
+                            </td>
+                            <td valign="bottom">
+                                <span id="txtDespesaCertificadaNumero" style="display:inline-block;width:70px;"><table cellspacing="0" cellpadding="0" border="0" style="width:70px;border-collapse:collapse;">
+	<tbody><tr>
+		<td align="right" valign="middle"><input name="txtDespesaCertificadaNumero$SIGEFPesquisa" type="text" value="042699" maxlength="6" id="txtDespesaCertificadaNumero_SIGEFPesquisa" class="SIGEFPesquisa" onmouseout="window.status=' '" oncontextmenu="javascript: return false;" onpaste="javascript: return false;" onmouseover="window.status='Informe o Número da Despesa Certificada';return true" onblur="javascript: return FormatarValorZerosEsquerda(this, event, '999999');" onfocus="javascript:RemoverMascara(this, event, '999999');" ondragenter="javascript: return false;" onkeypress="javascript: return ValidarDigito(this, event, '999999');" onkeydown="javascript:PesquisarLimparToolTip('txtDespesaCertificadaNumero_SIGEFPesquisa', 'txtDespesaCertificadaNumero_hdn_tooltip', event);" style="color: black; width: 50px; text-align: right;"></td><td valign="bottom"><a href="#" id="txtDespesaCertificadaNumero_lnkBtnPesquisa" style="CURSOR:HAND" onfocus="window.status=''" onclick="PesquisarClick('FINPesquisarDespesaCertificada.aspx',new Array('txtDespesaCertificadaNumero_SIGEFPesquisa','txtCdUnidadeGestora','txtCdGestao_SIGEFPesquisa','txtDespesaCertificadaPrefixo'),document.getElementById('txtDespesaCertificadaNumero_SIGEFPesquisa').value ,'txtDespesaCertificadaNumero_hdn_tooltip'); return false;" onmouseover="window.status=' '; return true;" onmouseout="window.status=' '; return true;"><img src="/SIGEF/Recursos/Controles/Imagens/procurar.GIF" id="txtDespesaCertificadaNumero_BtnPesquisa" alt="Pesquisa" title="Pesquisa" border="0"></a><input type="hidden" id="txtDespesaCertificadaNumero_hdn_tooltip" name="txtDespesaCertificadaNumero_hdn_tooltip" value="" style=""></td>
+	</tr>
+</tbody></table></span></td>
+                        </tr>
+                    </tbody></table>
+                </td>
+                <td valign="top" align="right">
+                    <input type="image" name="btnPesquisar" id="btnPesquisar" title="Confirmar Pesquisa" onmouseover="window.status=' '; return true;" onmouseout="window.status=' '; return true;" src="/SIGEF/Recursos/Controles/Imagens/Pesquisar.GIF" onclick="EscondeImgEsperar('divMensagem');ExibeImgEsperar('gifAguarde');" style="border-width: 0px;">
+                </td>
+            </tr>
+        </tbody></table>
+        <table cellspacing="0" cellpadding="0" border="0">
+            <tbody><tr style="padding-top: 15px">
+                <td style="width: 146px; text-align: right; padding-right: 9px">
+                    <span id="lblTipoDocumento" class="SIGEFLabel_Padrao">Tipo Documento</span></td>
+                <td style="width: 120px;">
+                    <input name="txtTipoDocumento" type="text" value="Aviso Débito Banco" id="txtTipoDocumento" class="SIGEFTextBox" onmouseout="window.status=' '" onpaste="javascript: return false;" onmouseover="window.status='Tipo Documento';return true" tabindex="-1" oncontextmenu="javascript: return false;" onkeydown="return BloquearDigitacao(this, event);" ondragenter="javascript: return false;" readonly="readonly" style="width: 120px; cursor: default; text-align: left;"></td>
+                <td style="width: 271px; text-align: right; padding-right: 9px">
+                    <span id="lblNumeroDocumento" class="SIGEFLabel_Padrao">Número Documento</span></td>
+                <td>
+                    <input name="txtNuDocumento" type="text" value="10/2026" id="txtNuDocumento" class="SIGEFTextBox" onmouseout="window.status=' '" onpaste="javascript: return false;" onmouseover="window.status='Número Documento';return true" tabindex="-1" oncontextmenu="javascript: return false;" onkeydown="return BloquearDigitacao(this, event);" ondragenter="javascript: return false;" readonly="readonly" style="width: 120px; cursor: default; text-align: left;"></td>
+            </tr>
+        </tbody></table>
+        <table cellspacing="0" cellpadding="0" border="0">
+            <tbody><tr>
+                <td style="width: 146px; text-align: right; padding-right: 9px">
+                    <span id="lblFavorecido" class="SIGEFLabel_Padrao">Favorecido</span></td>
+                <td>
+                    <input name="txtFavorecido" type="text" value="CRISTINA APARECIDA ALVES" id="txtFavorecido" class="SIGEFTextBox" onmouseout="window.status=' '" onpaste="javascript: return false;" onmouseover="window.status='Favorecido';return true" tabindex="-1" oncontextmenu="javascript: return false;" onkeydown="return BloquearDigitacao(this, event);" ondragenter="javascript: return false;" readonly="readonly" style="width: 520px; cursor: default; text-align: left;"></td>
+            </tr>
+        </tbody></table>
+        <table cellspacing="0" cellpadding="0" border="0">
+            <tbody><tr>
+                <td style="width: 146px; text-align: right; padding-right: 9px">
+                    <span id="lblVlDocumento" class="SIGEFLabel_Padrao">Valor Documento</span></td>
+                <td>
+                    <input name="txtVlDocumento" type="text" value="1.260,00" maxlength="21" id="txtVlDocumento" class="SIGEFTextBox" onmouseout="window.status=' '" onkeyup=" javascript:PreencheCampoValor(this, event, '9.999.999.999.999,99'); FormatarValorMonetario(this, event, ''); AutoTabular(this,21,event);" onpaste="javascript: return false;" onmouseover="window.status='Valor Documento';return true" tabindex="-1" oncontextmenu="javascript: return false;" onkeydown="return BloquearDigitacao(this, event);" ondragenter="javascript: return false;" readonly="readonly" style="width: 120px; cursor: default; text-align: right;"></td>
+                <td style="width: 271px; text-align: right; padding-right: 9px">
+                    <span id="lblSituacao" class="SIGEFLabel_Padrao">Situação</span></td>
+                <td>
+                    <input name="txtSituacao" type="text" value="Não Liquidada" id="txtSituacao" class="SIGEFTextBox" onmouseout="window.status=' '" onpaste="javascript: return false;" onmouseover="window.status='Situação';return true" tabindex="-1" oncontextmenu="javascript: return false;" onkeydown="return BloquearDigitacao(this, event);" ondragenter="javascript: return false;" readonly="readonly" style="width: 120px; cursor: default; text-align: left;"></td>
+            </tr>
+        </tbody></table>
+        <table cellspacing="0" cellpadding="0" border="0">
+            <tbody><tr>
+                <td style="width: 146px; text-align: right; padding-right: 9px">
+                    <span id="lblValorTotalLiquidado" class="SIGEFLabel_Padrao">Valor Total Liquidado</span></td>
+                <td>
+                    <input name="txtVlTotalLiquidado" type="text" value="0,00" maxlength="21" id="txtVlTotalLiquidado" class="SIGEFTextBox" onmouseout="window.status=' '" onkeyup=" javascript:PreencheCampoValor(this, event, '9.999.999.999.999,99'); FormatarValorMonetario(this, event, ''); AutoTabular(this,21,event);" onpaste="javascript: return false;" onmouseover="window.status='Valor Total Liquidado';return true" tabindex="-1" oncontextmenu="javascript: return false;" onkeydown="return BloquearDigitacao(this, event);" ondragenter="javascript: return false;" readonly="readonly" style="width: 120px; cursor: default; text-align: right;"></td>
+            </tr>
+        </tbody></table>
+        <table cellspacing="0" cellpadding="0" border="0">
+            <tbody><tr>
+                <td style="width: 146px; text-align: right; padding-right: 9px">
+                    <span id="lblSituacaoRegistro" class="SIGEFLabel_Padrao">Situação Registro</span></td>
+                <td>
+                    <span class="SIGEFCheckBox" onmouseover="window.status='Assinale para Inativo';return true" onmouseout="window.status=' '" onkeypress="return event.keyCode != 13;"><input id="chkFlInativo" type="checkbox" name="chkFlInativo" checked="checked" style=""><label for="chkFlInativo">Inativo</label></span></td>
+
+            </tr>
+        </tbody></table>
+        <table id="tblBarraStatus" cellspacing="0" cellpadding="0" width="100%">
+	<tbody><tr>
+		<td style="text-align: right;">
+                    <span id="lblAviso" class="SIGEFLabel_Aviso">* Preenchimento obrigatório</span>
+                </td>
+	</tr>
+</tbody></table>
+
+        <hr class="SIGEFBotoesLinha">
+        <table id="tblRodape" cellspacing="0" width="100%" cellpadding="0" border="0">
+            <tbody><tr>
+                <td width="1%"></td>
+                <td valign="top" align="center" width="63%">
+                    <img id="gifAguarde" style="display: none" alt="" src="../Recursos/Imagens/aguarde.gif">
+                    <div id="divMensagem" style="position:relative;">
+	<table align="Center" border="0" style="width:100%;">
+		<tbody><tr>
+			<td class="SIGEFMensagemSucesso" align="center">Operação realizada com sucesso.</td>
+		</tr>
+	</tbody></table>
+</div>
+                </td>
+                <td valign="top" align="right">
+                    <input type="image" name="btnConfirmar" id="btnConfirmar" disabled="disabled" title="Confirmar a operação" onclick="EscondeImgEsperar('divMensagem');ExibeImgEsperar('gifAguarde');" onmouseover="window.status=' '; return true;" onmouseout="window.status=' '; return true;" src="/SIGEF/Recursos/Controles/Imagens/confirmar.GIF" style="border-width: 0px;">
+                    <input type="image" name="btnLimpar" id="btnLimpar" onmouseover="window.status=' '; return true;" onmouseout="window.status=' '; return true;" src="/SIGEF/Recursos/Controles/Imagens/Limpar.GIF" onclick="EscondeImgEsperar('divMensagem');ExibeImgEsperar('gifAguarde');" style="border-width: 0px;">
+                    <a href="#" id="btnAjuda" style="CURSOR:HAND" title="Ajuda sobre a Transação" onfocus="window.status=' '" onclick="AbrirAjuda('../Help/CancelarSaldoDespesaCertificada.html', document.getElementById('TD_TituloTransacao').innerHTML); return false;" onmouseover="window.status=' '; return true;" onmouseout="window.status=' '; return true;"><img src="/SIGEF/Recursos/Controles/Imagens/Ajuda.GIF" border="0"></a>
+                    <a href="#" id="btnFechar" onblur="javascript:FocoPrimeiroInput();" style="CURSOR:HAND" title="Sair da Transação" onfocus="window.status=' '" onclick="ImageButtonClick('Fechar'); return false;" onmouseover="window.status=' '; return true;" onmouseout="window.status=' '; return true;"><img src="/SIGEF/Recursos/Controles/Imagens/Fechar.GIF" border="0"></a>
+                </td>
+            </tr>
+        </tbody></table>
+        <input name="hdnFlInativo" type="hidden" id="hdnFlInativo" style="">
+        <input name="hdnCdCredor" type="hidden" id="hdnCdCredor" style="width: 48px; height: 22px;" size="2" value="49013">
+        <input name="hdnCdSituacaoDespesa" type="hidden" id="hdnCdSituacaoDespesa" style="width: 48px; height: 22px;" size="2" value="1">
+        <input name="hdnCdTipoDocumentoDespesa" type="hidden" id="hdnCdTipoDocumentoDespesa" style="width: 48px; height: 22px;" size="2" value="6">
+        <input name="hdnCdTransacaoOrigem" type="hidden" id="hdnCdTransacaoOrigem" value="121" style="">
+    
+<script src="/SIGEF/Recursos/JS/SIGEFFormsWebBase.js?v=1.1.9" type="text/javascript"></script>  <script type="text/javascript" language="javascript">AtribuirValidacaoPesquisar();</script><div id="divAguarde" class="SIGEF_DIV_Aguarde" onclick="return false;" onblur="this.focus();"></div><script>DefinirFoco('btnPesquisar')</script></form>
+
+
+</body></html>
