@@ -1912,5 +1912,16 @@
     "total_linhas": 1709,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "Cancelar NL",
+    "categoria": "NL",
+    "inicio": "2026-11-05T16:57:32",
+    "fim": "2026-11-05T16:57:48",
+    "duracao_segundos": 16,
+    "processados": 3,
+    "total_linhas": 1709,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
