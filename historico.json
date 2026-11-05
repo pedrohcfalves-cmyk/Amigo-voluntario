@@ -1923,5 +1923,16 @@
     "total_linhas": 1709,
     "sucesso": true,
     "detalhe": ""
+  },
+  {
+    "programa": "Cancelar CE",
+    "categoria": "CE",
+    "inicio": "2026-11-05T16:58:18",
+    "fim": "2026-11-05T16:58:39",
+    "duracao_segundos": 21,
+    "processados": 4,
+    "total_linhas": 1709,
+    "sucesso": true,
+    "detalhe": ""
   }
 ]
