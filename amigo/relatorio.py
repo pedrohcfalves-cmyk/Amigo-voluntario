@@ -38,10 +38,13 @@ CATEGORIA_POR_PROGRAMA = {
     "CE": "CE", "Raspar CE": "CE",
     "NL": "NL", "Raspar NL": "NL",
     "PP": "PP", "Raspar PP": "PP", "PP Ordem Cronológica": "PP", "Cancelar NL": "NL", "Cancelar CE": "CE",
-    "Gerar OB": "OB", "Raspar OB": "OB", "Confirmar OB": "OB",
+    "Ordem Bancária em lote": "OB", "Ordem Bancária unitária": "OB", "Gerar OB": "OB",
+    "Raspar OB": "OB", "Confirmar OB": "OB",
     "Raspar contas": "Conferência",
 }
 CATEGORIAS_PRINCIPAIS = ["CE", "NL", "PP", "OB"]
+# Automações que mudaram de nome: o histórico antigo aparece com o nome novo.
+NOMES_ANTIGOS = {"Gerar OB": "Ordem Bancária em lote"}
 
 
 def _carregar_historico() -> List[dict]:
@@ -187,7 +190,7 @@ def resumo_mes(mes_ano: str) -> dict:
         if categoria in categorias:
             _acumular(categorias[categoria], item)
 
-        programa = item.get("programa", "?")
+        programa = NOMES_ANTIGOS.get(item.get("programa", "?"), item.get("programa", "?"))
         por_programa.setdefault(programa, _bloco_vazio())
         _acumular(por_programa[programa], item)
 

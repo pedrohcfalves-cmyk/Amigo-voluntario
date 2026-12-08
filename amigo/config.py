@@ -36,6 +36,9 @@ CONFIG_PADRAO = {
     "pp_oc_natureza_rendimento": "",  # PP Ordem Cronológica: natureza do rendimento REINF (5 números, ex: 17099)
     "cancelar_nl_motivo": "0014",  # Cancelar NL: código do motivo do cancelamento (padrão 0014)
     "cancelar_nl_observacao": "",  # Cancelar NL: observação (vazio = o texto que o próprio SIGEF preenche)
+    # Acessibilidade (ver amigo/acessibilidade.py): tamanho das letras em %,
+    # alto contraste e contorno de foco do teclado.
+    "acessibilidade": {"tamanho_texto": 100, "alto_contraste": False, "foco_visivel": True},
 
     # "Colunas Retráteis": em qual coluna da planilha do usuário está (ou
     # deve ser salvo) cada dado. O padrão de fábrica vem de

@@ -24,6 +24,7 @@ from ..log import log_info, log_sucesso, log_erro, log_aviso
 from ..navegador import (
     pausa_polling, conectar_e_obter_pagina_sigef, aguardar_pagina_estavel, aguardar_pagina_ociosa,
     clicar_e_aguardar_elemento, clicar_e_aguardar_recarga, limpar_formulario, aguardar_campo_com_valor_por_id,
+    campo_com_valor_por_id, marcar_pagina, pagina_recarregou,
     selecionar_combo_com_conferencia, fechar_paginas, abrir_popup, garantir_tela_limpa,
 )
 from ..playwright_compat import sync_playwright, Page, BrowserContext, PlaywrightTimeoutError, PlaywrightError
@@ -153,7 +154,9 @@ def _indice_registro_ordem_cronologica(popup: "Page", numero_nl: str, numero_ce:
 
 def _tela_principal_recebeu_nl(page: "Page", numero_linha: int, tentativa: int) -> bool:
     """True quando a tela principal recebeu a NL e terminou de carregar."""
-    if not aguardar_campo_com_valor_por_id(page, "NotaLancamento", TIMEOUT_CLIQUE_GRADE):
+    # O campo da NL em si: o padrão genérico "NotaLancamento" casava também com
+    # `txtNotaLancamentoPrefixo` ("2026NL", sempre preenchido) e dava falso positivo.
+    if not _aguardar_nl_preenchida(page, TIMEOUT_CLIQUE_GRADE):
         return False
 
     # A tela principal só está pronta para a etapa seguinte quando o
@@ -254,6 +257,7 @@ def ler_tabela_motivos_quebra(popup: "Page"):
     """)
 
 
+@cronometrado("PP OC: NL chegar na tela principal")
 def _aguardar_nl_na_tela_principal(page: "Page") -> bool:
     """
     Depois de a seleção terminar, espera a tela principal receber a Nota de
@@ -263,7 +267,9 @@ def _aguardar_nl_na_tela_principal(page: "Page") -> bool:
     """
     page.bring_to_front()
 
-    if not aguardar_campo_com_valor_por_id(page, "NotaLancamento", TIMEOUT_CLIQUE_GRADE):
+    # O campo da NL em si: o padrão genérico "NotaLancamento" casava também com
+    # `txtNotaLancamentoPrefixo` ("2026NL", sempre preenchido) e dava falso positivo.
+    if not _aguardar_nl_preenchida(page, TIMEOUT_CLIQUE_GRADE):
         return False
 
     aguardar_pagina_ociosa(page, timeout=TIMEOUT_CLIQUE_GRADE)
@@ -327,16 +333,10 @@ def _escolher_motivo_quebra(context: "BrowserContext", popup_justificativa: "Pag
                 if not (popup_motivo.is_closed() or "has been closed" in str(erro)):
                     log_aviso(f"Linha {numero_linha}: falha ao clicar no motivo {motivo} (tentativa {tentativa}): {erro}")
 
-        try:
-            popup_motivo.wait_for_event("close", timeout=TIMEOUT_POPUP_FECHAR)
-        except Exception:
-            pass
-
         # Deu certo se o popup se fechou (o SIGEF só o fecha ao receber o
         # clique) ou se o código já aparece na tela da justificativa.
-        if popup_motivo.is_closed() or aguardar_campo_com_valor_por_id(
-            popup_justificativa, "txtCdMotivoQuebraOC", TIMEOUT_CONFERIR_MOTIVO_QUEBRA
-        ):
+        if _motivo_chegou(popup_motivo, popup_justificativa,
+                          TIMEOUT_POPUP_FECHAR + TIMEOUT_CONFERIR_MOTIVO_QUEBRA):
             fechar_paginas([popup_motivo])
             popup_justificativa.bring_to_front()
             return True
@@ -348,6 +348,27 @@ def _escolher_motivo_quebra(context: "BrowserContext", popup_justificativa: "Pag
 
     log_erro(f"Linha {numero_linha}: não foi possível selecionar o motivo {motivo} da quebra.")
     return False
+
+
+def _motivo_chegou(popup_motivo: "Page", popup_justificativa: "Page", timeout_ms: int) -> bool:
+    """
+    Espera, numa consulta só, um dos dois sinais de que o clique no motivo valeu:
+    o popup do motivo se fechou OU o código já está na tela da justificativa.
+
+    Antes eram duas esperas em série: até 0,8s pelo sinal `close` (que chega
+    atrasado em computadores lentos, mesmo com o código já devolvido) e só
+    depois a conferência do campo. O prazo total é o mesmo das duas somadas.
+    """
+    inicio = time.monotonic()
+    prazo = inicio + (timeout_ms / 1000)
+    while True:
+        if popup_motivo.is_closed():
+            return True
+        if campo_com_valor_por_id(popup_justificativa, "txtCdMotivoQuebraOC"):
+            return True
+        if time.monotonic() >= prazo:
+            return False
+        pausa_polling(inicio)
 
 
 MOTIVO_SEM_RESPOSTA = "o SIGEF não confirmou a justificativa dentro do prazo."
@@ -427,8 +448,26 @@ def _aguardar_janela_fechar(janela: "Page", segundos: float) -> bool:
         pausa_polling(inicio)
 
 
+def _clicar_fechar_sem_esperar(popup_justificativa: "Page") -> bool:
+    """
+    Clica no "Fechar" da justificativa SEM esperar a janela sumir, para a espera da
+    tela principal correr enquanto ela se fecha. Só clica se o botão já está
+    visível (sem o prazo de 4s de `_fechar_janela_justificativa`). True se clicou.
+    """
+    try:
+        botao = popup_justificativa.locator(SELETOR_FECHAR_JUSTIFICATIVA)
+        if botao.count() == 0:
+            return False
+        botao.first.click(timeout=2000, no_wait_after=True)
+        return True
+    except Exception:
+        # Fechar a janela no meio do clique também gera erro: aí o clique valeu.
+        return popup_justificativa.is_closed()
+
+
 @cronometrado("PP OC: fechar janela da justificativa")
-def _fechar_janela_justificativa(popup_justificativa: "Page", numero_linha: int) -> bool:
+def _fechar_janela_justificativa(popup_justificativa: "Page", numero_linha: int,
+                                 fechar_ja_clicado: bool = False) -> bool:
     """
     Fecha a tela "Justificar Quebra da Ordem Cronológica" depois de confirmada.
     Tenta, nesta ordem, conferindo a cada passo se a janela realmente sumiu
@@ -441,13 +480,17 @@ def _fechar_janela_justificativa(popup_justificativa: "Page", numero_linha: int)
 
     Devolve True se a janela fechou; False se nada conseguiu fechá-la (quem
     chamou deve parar a linha em vez de seguir com um popup aberto).
+
+    `fechar_ja_clicado=True`: o "Fechar" já foi clicado (`_clicar_fechar_sem_esperar`);
+    o passo 1 só espera o efeito dele, sem clicar de novo.
     """
     if _aguardar_janela_fechar(popup_justificativa, 0):
         return True
 
+    clicar_fechar = (lambda: None) if fechar_ja_clicado else (lambda: popup_justificativa.locator(
+        SELETOR_FECHAR_JUSTIFICATIVA).first.click(timeout=4000, no_wait_after=True))
     passos = (
-        ("clique no botão Fechar", lambda: popup_justificativa.locator(
-            SELETOR_FECHAR_JUSTIFICATIVA).first.click(timeout=4000, no_wait_after=True)),
+        ("clique no botão Fechar", clicar_fechar),
         ("window.close()", lambda: popup_justificativa.evaluate("window.close()")),
         ("fechamento direto da aba", lambda: popup_justificativa.close()),
     )
@@ -524,6 +567,99 @@ def _confirmar_justificativa(popup: "Page", numero_linha: int, data_publicacao: 
         )
 
 
+DESFECHO_NL_NA_TELA = "nl_na_tela"
+
+# Campo da NL na tela principal da PP. É ELE que precisa estar preenchido antes
+# do Tipo de Ordem Bancária (o SIGEF preenche e logo recarrega a tela; escolher
+# o combo nesse intervalo faz a recarga apagar tudo).
+_JS_NL_PREENCHIDA = """() => {
+    const campo = document.getElementById('txtNotaLancamento_SIGEFPesquisa');
+    return !!(campo && campo.value.trim() !== '');
+}"""
+
+
+def _nl_preenchida(page: "Page") -> bool:
+    """O campo `txtNotaLancamento_SIGEFPesquisa` está preenchido? (consulta única;
+    False no meio de uma recarga)."""
+    try:
+        return bool(page.evaluate(_JS_NL_PREENCHIDA))
+    except Exception:
+        return False
+
+
+def _aguardar_nl_preenchida(page: "Page", timeout_ms: int) -> bool:
+    """Espera o campo da NL da tela principal ficar preenchido."""
+    inicio = time.monotonic()
+    prazo = inicio + (timeout_ms / 1000)
+    while True:
+        if _nl_preenchida(page):
+            return True
+        if time.monotonic() >= prazo:
+            return False
+        pausa_polling(inicio)
+
+
+@cronometrado("PP OC: clique no registro (justificativa ou NL)")
+def _clicar_registro_e_aguardar_desfecho(page: "Page", context: "BrowserContext", registro, timeout_ms: int):
+    """
+    Clica no registro da grade "Gerar Ordem Cronológica" e espera O PRIMEIRO dos
+    dois desfechos possíveis, sem prazo fixo:
+
+      - abriu uma janela nova (a tela "Justificar Quebra") -> devolve essa página;
+      - a tela principal recebeu a NL (a justificativa não era necessária)
+        -> devolve DESFECHO_NL_NA_TELA;
+      - nenhum dos dois em `timeout_ms` -> devolve None.
+
+    Antes era `expect_page(timeout=8s)`: quando a justificativa não aparecia, a
+    linha ficava 8s parada esperando uma janela que nunca abriria.
+
+    Segurança - a NL só vale como sinal com as DUAS provas juntas:
+      1. o campo `txtNotaLancamento_SIGEFPesquisa` preenchido (e vazio antes do
+         clique - a tela é limpa no começo de cada linha); e
+      2. a tela principal RECARREGADA depois do clique (marca em `window`).
+    O SIGEF preenche o campo por JavaScript e SÓ DEPOIS recarrega a tela; seguir
+    só com o campo preenchido escolhia o Tipo de Ordem Bancária no meio dessa
+    recarga, que então apagava tudo. Sem as duas provas, o tempo esgotado devolve
+    None, que leva quem chamou à mesma conferência de antes (nunca é pior que o
+    código antigo). Se a janela e a NL aparecerem juntas, vence a janela: o
+    caminho da justificativa confere tudo antes de confirmar.
+    """
+    nl_antes = _nl_preenchida(page)
+    try:
+        marcar_pagina(page)
+    except Exception:
+        nl_antes = True  # sem a marca não há como provar a recarga: só a janela conta
+    paginas_novas = []
+
+    # Função Python comum (NÃO `paginas_novas.append` direto): o Playwright grava
+    # um atributo no ouvinte, o que falha em métodos embutidos como `list.append`
+    # - o erro acontecia ANTES do clique e o registro nunca era clicado.
+    def ouvinte(pagina):
+        paginas_novas.append(pagina)
+
+    context.on("page", ouvinte)
+    try:
+        registro.click(timeout=timeout_ms)
+        inicio = time.monotonic()
+        prazo = inicio + (timeout_ms / 1000)
+        while True:
+            # Esta consulta também faz o Playwright entregar o aviso "page"
+            # (o ouvinte acima) - não pode ser pulada mesmo com `nl_antes`.
+            nl_agora = _nl_preenchida(page)
+            if paginas_novas:
+                return paginas_novas[0]
+            if nl_agora and not nl_antes and pagina_recarregou(page):
+                return DESFECHO_NL_NA_TELA
+            if time.monotonic() >= prazo:
+                return None
+            pausa_polling(inicio)
+    finally:
+        try:
+            context.remove_listener("page", ouvinte)
+        except Exception:
+            pass
+
+
 @cronometrado("PP OC: justificativa completa")
 def _selecionar_registro_com_quebra_justificada(
         page: "Page", context: "BrowserContext", popup: "Page", registro_grade, janelas: list,
@@ -556,10 +692,22 @@ def _selecionar_registro_com_quebra_justificada(
             if indice is None:
                 return RESULTADO_FALHOU
 
-            with context.expect_page(timeout=TIMEOUT_CLIQUE_GRADE) as popup_info:
-                registro_grade.nth(indice).click(timeout=TIMEOUT_CLIQUE_GRADE)
+            desfecho = _clicar_registro_e_aguardar_desfecho(
+                page, context, registro_grade.nth(indice), TIMEOUT_CLIQUE_GRADE
+            )
+            if desfecho == DESFECHO_NL_NA_TELA:
+                # A justificativa NÃO era necessária: o SIGEF devolveu a NL direto.
+                # Antes, isso só era percebido depois de esperar 8s pela janela.
+                if _tela_principal_recebeu_nl(page, numero_linha, tentativa):
+                    log_info(f"Linha {numero_linha}: a justificativa da quebra não apareceu. Seguindo o fluxo normal.")
+                    return RESULTADO_SELECIONADO
+                raise PlaywrightTimeoutError("a NL chegou, mas a tela principal não terminou de carregar")
+            if desfecho is None:
+                raise PlaywrightTimeoutError(
+                    f"nem a tela de justificativa abriu nem a NL chegou em {TIMEOUT_CLIQUE_GRADE} ms"
+                )
 
-            popup_justificativa = popup_info.value
+            popup_justificativa = desfecho
             break
         except Exception as erro:
             # A justificativa só aparece às vezes. Se ela não abriu mas a tela
@@ -586,10 +734,14 @@ def _selecionar_registro_com_quebra_justificada(
 
     janelas.append(popup_justificativa)
     observador = diagnostico.observar(popup_justificativa)  # anota diálogos/erros para o diagnóstico
-    aguardar_pagina_estavel(popup_justificativa)
 
+    # Só o DOM pronto e o campo da data visível. O `networkidle` que havia aqui
+    # custava >= 0,5s por linha (janela recém-aberta) sem proteger nada: o passo
+    # seguinte abre outra janela, que tem a própria espera.
     campo_data = popup_justificativa.locator("#txtDataPublicacao_SIGEFData")
-    campo_data.wait_for(state="visible", timeout=TIMEOUT_PADRAO_SIGEF)
+    with cronometrar("PP OC: abrir tela da justificativa"):
+        popup_justificativa.wait_for_load_state("domcontentloaded")
+        campo_data.wait_for(state="visible", timeout=TIMEOUT_PADRAO_SIGEF)
 
     if not _escolher_motivo_quebra(context, popup_justificativa, janelas, motivo, numero_linha):
         return RESULTADO_FALHOU
@@ -615,12 +767,20 @@ def _selecionar_registro_com_quebra_justificada(
 
     # Justificativa aceita: fecha a janela dela (botão "Fechar") e volta para a
     # tela principal (ela continua aberta, só mostrando a mensagem de sucesso).
-    if not _fechar_janela_justificativa(popup_justificativa, numero_linha):
+    # O "Fechar" é clicado já e, ENQUANTO a janela se fecha, a tela principal é
+    # aguardada; só depois se confere que a janela fechou. Mesmas garantias de
+    # antes (janela fechada E NL na tela), sem somar as duas esperas.
+    fechar_clicado = _clicar_fechar_sem_esperar(popup_justificativa)
+    nl_chegou = _aguardar_nl_na_tela_principal(page)
+
+    if not _fechar_janela_justificativa(popup_justificativa, numero_linha, fechar_ja_clicado=fechar_clicado):
         diagnostico.salvar(popup_justificativa, "justificativa_nao_fecha", observador, context)
         return RESULTADO_FALHOU
     page.bring_to_front()
 
-    if not _aguardar_nl_na_tela_principal(page):
+    # Se a NL só chega depois que a janela some (fechada por outro caminho),
+    # confere mais uma vez agora que ela fechou.
+    if not nl_chegou and not _aguardar_nl_na_tela_principal(page):
         diagnostico.salvar(page, "nl_nao_chegou_na_tela_principal", observador, context)
         log_erro(
             f"Linha {numero_linha}: a justificativa foi confirmada, mas a tela de preparação "
@@ -764,9 +924,11 @@ def _selecionar_domicilio_bancario(page: "Page", context: "BrowserContext",
     `_selecionar_empenho_por_numero` (popup -> preencher -> confirmar ->
     selecionar item), inclusive no retorno:
 
-        True  -> domicílio encontrado e selecionado.
-        False -> nenhuma linha atende aos três critérios; a linha deve
-                 ser pulada e a automação segue para a próxima.
+        (True, "")       -> domicílio encontrado e selecionado.
+        (False, sigef)   -> nenhuma linha atende aos três critérios; a linha
+                            deve ser pulada. `sigef` traz as chaves
+                            normalizadas que o SIGEF listou (ex:
+                            "1/41580/52825"), para irem à coluna da PP.
     """
     banco_alvo = normalizar_chave_bancaria(banco)
     agencia_alvo = normalizar_chave_bancaria(agencia)
@@ -799,7 +961,7 @@ def _selecionar_domicilio_bancario(page: "Page", context: "BrowserContext",
         )
         fechar_paginas([popup])
         page.bring_to_front()
-        return False
+        return False, "(grade vazia)"
 
     encontrado = next(
         (
@@ -839,7 +1001,7 @@ def _selecionar_domicilio_bancario(page: "Page", context: "BrowserContext",
         )
         fechar_paginas([popup])
         page.bring_to_front()
-        return False
+        return False, disponiveis
 
     # O clique fecha o popup. NÃO esperar carregamento nele: a aba está
     # sendo destruída e qualquer `wait_for_load_state` fica pendurado até
@@ -865,7 +1027,7 @@ def _selecionar_domicilio_bancario(page: "Page", context: "BrowserContext",
 
     fechar_paginas([popup])
     page.bring_to_front()
-    return True
+    return True, ""
 
 
 def _ano_do_documento(codigo_completo: str, ano_padrao=None) -> str:
@@ -1101,10 +1263,23 @@ def _executar_pp(dados, config=None, worksheet=None, ordem_cronologica=False):
                         limpar_formulario(page)
                         continue
 
-                    fechar_paginas(janelas)
-                    page.bring_to_front()
+                    with cronometrar("PP: fechar janelas da seleção"):
+                        fechar_paginas(janelas)
+                        page.bring_to_front()
 
-                    if not selecionar_combo_com_conferencia(page, combo_tipo_ordem, TIPO_ORDEM_BANCARIA_PP):
+                    # O Tipo de Ordem Bancária só depois que a NL está NA TELA: escolhido
+                    # antes, a recarga do SIGEF que traz a NL apagaria tudo.
+                    if not _aguardar_nl_preenchida(page, TIMEOUT_CLIQUE_GRADE):
+                        log_erro(
+                            f"Linha {numero_linha}: a Nota de Lançamento não ficou na tela de "
+                            f"preparação. Pulando para a próxima linha."
+                        )
+                        limpar_formulario(page)
+                        continue
+
+                    with cronometrar("PP: tipo de ordem bancária"):
+                        tipo_ok = selecionar_combo_com_conferencia(page, combo_tipo_ordem, TIPO_ORDEM_BANCARIA_PP)
+                    if not tipo_ok:
                         log_erro(
                             f"Linha {numero_linha}: não foi possível selecionar o Tipo de Ordem "
                             f"Bancária. Pulando para a próxima linha."
@@ -1127,7 +1302,23 @@ def _executar_pp(dados, config=None, worksheet=None, ordem_cronologica=False):
                             limpar_formulario(page)
                             continue
 
-                    if not _selecionar_domicilio_bancario(page, context, banco, agencia, conta):
+                    # A seleção do tipo não pode ter coincidido com uma recarga que
+                    # apagou a NL: sem ela, a linha para aqui (nada é gravado).
+                    if not _nl_preenchida(page):
+                        log_erro(
+                            f"Linha {numero_linha}: a tela de preparação foi recarregada e perdeu a "
+                            f"Nota de Lançamento ao escolher o Tipo de Ordem Bancária. Pulando para a próxima linha."
+                        )
+                        limpar_formulario(page)
+                        continue
+
+                    domicilio_ok, domicilio_sigef = _selecionar_domicilio_bancario(
+                        page, context, banco, agencia, conta
+                    )
+                    if not domicilio_ok:
+                        # Só o banco/agência/conta do SIGEF vai para a coluna da PP,
+                        # para comparar direto com a planilha e ver qual campo errou.
+                        atualizar_status(worksheet, numero_linha, colunas.COL_PP_GERADA, domicilio_sigef)
                         fechar_paginas(janelas)
                         limpar_formulario(page)
                         continue
@@ -1251,14 +1442,19 @@ def ler_tabela_pp_geral(page: "Page"):
                   `offsetParent !== null` descarta as células ocultas que
                   o SIGEF mantém no HTML.
     """
+    # Linha com OB já gerada tem 2 links (PP e OB): só o da PP interessa -
+    # escolher o da OB abria o detalhe da Ordem Bancária, que não tem os
+    # campos de CE/NL/PP. `indice` continua sendo a posição entre TODOS os
+    # `td.GridLink`, para o `.nth()` de quem chama acertar a célula.
     return page.locator("#dtgPP").evaluate("""
-        table => [...table.querySelectorAll("td.GridLink")].map((td, indice) => ({
-            indice: indice,
-            texto: (td.textContent || "").trim(),
-            celulas: [...td.closest("tr").cells]
-                .filter(celula => celula.offsetParent !== null)
-                .map(celula => celula.innerText.trim())
-        }))
+        table => [...table.querySelectorAll("td.GridLink")].map((td, indice) =>
+            (td.getAttribute("onclick") || "").includes("OrdemBancaria") ? null : {
+                indice: indice,
+                texto: (td.textContent || "").trim(),
+                celulas: [...td.closest("tr").cells]
+                    .filter(celula => celula.offsetParent !== null)
+                    .map(celula => celula.innerText.trim())
+            }).filter(Boolean)
     """)
 
 
@@ -1451,6 +1647,7 @@ def raspar_pp(dados, config=None, worksheet=None):
                 f"para o CPF {formatar_cpf(cpf)}..."
             )
 
+            paginas_antes = list(context.pages)
             try:
                 # Parte fixa refeita A CADA linha: a tela faz postback ao
                 # confirmar e ao selecionar o favorecido, e os campos podem
@@ -1558,6 +1755,15 @@ def raspar_pp(dados, config=None, worksheet=None):
             except Exception as erro:
                 log_erro(f"Erro ao processar a linha {numero_linha} da Raspar PP: {erro}")
                 continue
+            finally:
+                # Popup que ficou aberto quando a linha falhou é reaproveitado
+                # pelo SIGEF (mesmo nome de janela), e o `expect_page` das
+                # linhas seguintes espera 30s em vão - erro em cascata.
+                try:
+                    fechar_paginas([aba for aba in context.pages if aba not in paginas_antes])
+                    page.bring_to_front()
+                except Exception:
+                    pass
 
         log_sucesso(
             f"Automação Raspar PP concluída: {total_processadas} de {len(dados)} "

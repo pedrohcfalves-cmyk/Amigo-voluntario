@@ -30,7 +30,7 @@ ATIVO = True
 
 # Identidade usada só quando o Git do computador não tem nome/e-mail
 # configurados (sem isso o commit falharia).
-NOME_PADRAO = "Amigo (automático)"
+NOME_PADRAO = "Seduc pag (automático)"
 EMAIL_PADRAO = "amigo@localhost"
 
 TEMPO_LIMITE_SEGUNDOS = 30

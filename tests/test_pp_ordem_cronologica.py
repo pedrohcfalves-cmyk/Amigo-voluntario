@@ -379,3 +379,198 @@ class TestePPComumNaoMudou(_SemEsperaDePagina, _Base):
         self.assertIn("img[src*='aba_confirmacao.gif']", cliques)
         # pesquisa da NL + pesquisa do domicílio bancário + PP final
         self.assertEqual(cliques.count("#btnConfirmar"), 3)
+
+
+class _JanelaSimples:
+    """Janela mínima para as esperas da justificativa: fecha (ou não) sozinha
+    depois de N consultas e conta os cliques no "Fechar"."""
+
+    def __init__(self, fecha_apos=None, campo_preenchido=False):
+        self.consultas = 0
+        self.fecha_apos = fecha_apos
+        self.campo_preenchido = campo_preenchido
+        self.cliques_fechar = 0
+
+    def is_closed(self):
+        self.consultas += 1
+        return self.fecha_apos is not None and self.consultas > self.fecha_apos
+
+    def evaluate(self, *_a, **_k):
+        return self.campo_preenchido
+
+    def locator(self, _seletor):
+        janela = self
+
+        class _Botao:
+            first = property(lambda self: self)
+
+            def count(self):
+                return 1
+
+            def click(self, **_k):
+                janela.cliques_fechar += 1
+        return _Botao()
+
+
+class TesteEsperasRapidasDaJustificativa(TesteIsolado):
+    def test_motivo_vale_pelo_campo_mesmo_sem_o_sinal_de_fechar(self):
+        # O sinal `close` atrasado não segura mais a linha: o código na tela basta.
+        motivo, justificativa = _JanelaSimples(), _JanelaSimples(campo_preenchido=True)
+        self.assertTrue(modulo_pp._motivo_chegou(motivo, justificativa, 5000))
+
+    def test_motivo_que_nao_chega_respeita_o_prazo(self):
+        motivo, justificativa = _JanelaSimples(), _JanelaSimples()
+        self.assertFalse(modulo_pp._motivo_chegou(motivo, justificativa, 50))
+
+    def test_fechar_ja_clicado_nao_e_clicado_de_novo(self):
+        janela = _JanelaSimples(fecha_apos=3)  # fecha um pouco depois do clique
+        with mock.patch.object(modulo_pp, "PRAZO_FECHAR_JANELA", 1):
+            self.assertTrue(modulo_pp._fechar_janela_justificativa(janela, 1, fechar_ja_clicado=True))
+        self.assertEqual(janela.cliques_fechar, 0)
+
+    def test_sem_clique_previo_o_fechar_continua_sendo_clicado(self):
+        janela = _JanelaSimples(fecha_apos=3)
+        with mock.patch.object(modulo_pp, "PRAZO_FECHAR_JANELA", 1):
+            self.assertTrue(modulo_pp._fechar_janela_justificativa(janela, 1))
+        self.assertEqual(janela.cliques_fechar, 1)
+
+
+class TesteJustificativaQueNaoAparece(_SemEsperaDePagina, _Base):
+    modulo, funcao, coluna = modulo_pp, "pp_ordem_cronologica", "COL_PP_GERADA"
+
+    def test_segue_na_hora_sem_esperar_a_janela_que_nao_vem(self):
+        import time as _time
+        inicio = _time.monotonic()
+        retorno, valor, sigef = self.rodar(
+            novo_item(**ITEM), config=CONFIG_OC, sigef=SigefFalso(justificativa_nao_aparece=True)
+        )
+        gasto = _time.monotonic() - inicio
+        self.assertEqual((retorno, valor), (1, "2027PP000333"))
+        # nada da justificativa foi tocado
+        self.assertNotIn("#txtCdMotivoQuebraOC_BtnPesquisa", sigef.cliques())
+        self.assertEqual(preenchimentos(sigef, "#txtJustificativa"), [])
+        self.assertFalse([p for p in sigef.paginas_abertas if p.eh_popup_justificativa])
+        # antes: >= 8s (TIMEOUT_CLIQUE_GRADE) só esperando a janela
+        self.assertLess(gasto, modulo_pp.TIMEOUT_CLIQUE_GRADE / 1000 / 2)
+
+    def test_ouvinte_de_janela_nova_e_removido(self):
+        _r, _v, sigef = self.rodar(novo_item(**ITEM), config=CONFIG_OC)
+        self.assertEqual(sigef.contexto.ouvintes, [])
+
+
+class _ContextoDesfecho:
+    def __init__(self, abre_janela=False):
+        self.ouvintes, self.abre_janela = [], abre_janela
+
+    def on(self, _evento, funcao):
+        setattr(funcao, "_amigo_ouvinte_playwright", True)  # como o Playwright
+        self.ouvintes.append(funcao)
+
+    def remove_listener(self, _evento, funcao):
+        self.ouvintes.remove(funcao)
+
+
+class _Registro:
+    def __init__(self, ao_clicar):
+        self.ao_clicar = ao_clicar
+
+    def click(self, **_k):
+        self.ao_clicar()
+
+
+class _TelaPrincipal:
+    """Tela principal mínima: campo da NL e se já recarregou desde a marca."""
+
+    def __init__(self, nl, recarregou=True):
+        self.nl, self.recarregou = nl, recarregou
+
+    def evaluate(self, script, *_a, **_k):
+        if "__amigoMarca = true" in script:
+            return None
+        if "!window.__amigoMarca" in script:
+            return self.recarregou
+        return self.nl
+
+
+class TesteDesfechoDoClique(TesteIsolado):
+    def test_janela_nova_vence(self):
+        contexto, tela = _ContextoDesfecho(), _TelaPrincipal(nl=False)
+        janela = object()
+        registro = _Registro(lambda: [f(janela) for f in list(contexto.ouvintes)])
+        self.assertIs(modulo_pp._clicar_registro_e_aguardar_desfecho(tela, contexto, registro, 1000), janela)
+        self.assertEqual(contexto.ouvintes, [])
+
+    def test_nl_que_chega_depois_do_clique_conta(self):
+        contexto, tela = _ContextoDesfecho(), _TelaPrincipal(nl=False)
+        registro = _Registro(lambda: setattr(tela, "nl", True))
+        self.assertEqual(modulo_pp._clicar_registro_e_aguardar_desfecho(tela, contexto, registro, 1000),
+                         modulo_pp.DESFECHO_NL_NA_TELA)
+
+    def test_nl_que_ja_estava_na_tela_nao_conta(self):
+        # Campo já preenchido antes do clique: não prova nada -> espera o prazo (comportamento antigo).
+        contexto, tela = _ContextoDesfecho(), _TelaPrincipal(nl=True)
+        registro = _Registro(lambda: None)
+        self.assertIsNone(modulo_pp._clicar_registro_e_aguardar_desfecho(tela, contexto, registro, 50))
+        self.assertEqual(contexto.ouvintes, [])
+
+    def test_nl_preenchida_sem_a_recarga_da_tela_nao_conta(self):
+        # O SIGEF preenche a NL e SÓ DEPOIS recarrega: seguir aí faria o Tipo de
+        # Ordem Bancária ser apagado pela recarga. Sem a recarga, não é desfecho.
+        contexto, tela = _ContextoDesfecho(), _TelaPrincipal(nl=False, recarregou=False)
+        registro = _Registro(lambda: setattr(tela, "nl", True))
+        self.assertIsNone(modulo_pp._clicar_registro_e_aguardar_desfecho(tela, contexto, registro, 50))
+
+    def test_nl_preenchida_e_tela_recarregada_conta(self):
+        contexto, tela = _ContextoDesfecho(), _TelaPrincipal(nl=False, recarregou=False)
+
+        def sigef_responde():
+            tela.nl, tela.recarregou = True, True
+        self.assertEqual(
+            modulo_pp._clicar_registro_e_aguardar_desfecho(tela, contexto, _Registro(sigef_responde), 1000),
+            modulo_pp.DESFECHO_NL_NA_TELA,
+        )
+
+
+class TesteTipoOrdemSoComNLNaTela(_SemEsperaDePagina, _Base):
+    modulo, funcao, coluna = modulo_pp, "pp_ordem_cronologica", "COL_PP_GERADA"
+
+    def test_sem_nl_na_tela_o_tipo_de_ob_nao_e_escolhido(self):
+        with mock.patch.object(modulo_pp, "_nl_preenchida", lambda _p: False), \
+                mock.patch.object(modulo_pp, "TIMEOUT_CLIQUE_GRADE", 50):
+            retorno, valor, sigef = self.rodar(novo_item(**ITEM), config=CONFIG_OC)
+        self.assertFalse(retorno)
+        self.assertEqual(valor, "")
+        self.assertNotIn("#cboTipoOrdemBancaria", [a[1] for a in sigef.acoes if a[0] == "select"])
+        self.assertNotIn("#btnRetencoes", sigef.cliques())
+
+    def test_nl_apagada_ao_escolher_o_tipo_para_a_linha(self):
+        # NL na tela antes do combo; uma recarga a apaga junto com a escolha do tipo.
+        with mock.patch.object(modulo_pp, "_aguardar_nl_preenchida", lambda _p, _t: True), \
+                mock.patch.object(modulo_pp, "_nl_preenchida", lambda _p: False):
+            retorno, valor, sigef = self.rodar(novo_item(**ITEM), config=CONFIG_OC)
+        self.assertIn("#cboTipoOrdemBancaria", [a[1] for a in sigef.acoes if a[0] == "select"])
+        self.assertFalse(retorno)
+        self.assertEqual(valor, "")
+        self.assertNotIn("#btnRetencoes", sigef.cliques())
+
+
+class TestePrefixoDaNLNaoEnganaAConferencia(TesteIsolado):
+    def test_so_o_prefixo_preenchido_nao_conta_como_nl_na_tela(self):
+        # Tela real: txtNotaLancamentoPrefixo = "2026NL" e o campo da NL vazio.
+        class _Tela:
+            def evaluate(self, script, *_a, **_k):
+                return False if "txtNotaLancamento_SIGEFPesquisa" in script else True
+
+            def locator(self, _s):
+                raise AssertionError("não deveria chegar ao combo")
+        with mock.patch.object(modulo_pp, "TIMEOUT_CLIQUE_GRADE", 50):
+            self.assertFalse(modulo_pp._tela_principal_recebeu_nl(_Tela(), 1, 1))
+            self.assertFalse(modulo_pp._aguardar_nl_na_tela_principal(_TelaComFrente()))
+
+
+class _TelaComFrente:
+    def bring_to_front(self):
+        pass
+
+    def evaluate(self, script, *_a, **_k):
+        return False if "txtNotaLancamento_SIGEFPesquisa" in script else True

@@ -12,6 +12,7 @@ import sys
 import traceback
 
 from . import diagnostico
+from .confirmacao import conferir_no_terminal
 from .automacoes import PROGRAMAS
 from .colunas import menu_configurar_colunas
 from .config import (
@@ -89,6 +90,9 @@ def executar_automacao(config: dict):
         return
 
     nome_programa, funcao = PROGRAMAS[opcao]
+    if not conferir_no_terminal(opcao, nome_programa, config, total_linhas=len(dados)):
+        log_info(f"Automação '{nome_programa}' não iniciada (você escolheu corrigir).")
+        return
     log_info(f"Iniciando automação: {nome_programa}...")
 
     try:

@@ -3,4 +3,5 @@
 # autorização por escrito do titular. Veja o arquivo LICENSE.
 """Pacote `amigo`: automações SIGEF (CE, NL, PP, Raspar contas, OB)."""
 
-__version__ = "7.2.9"
+__version__ = "7.3.1"
+NOME_APP = "Seduc pag"  # nome do aplicativo mostrado na tela

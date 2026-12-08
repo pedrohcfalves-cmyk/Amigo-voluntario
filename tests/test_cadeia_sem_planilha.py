@@ -83,3 +83,32 @@ class TesteCadeia(TesteIsolado):
         lm.executar_cadeia(self.novo(), 1, {}, funcoes=automacoes_falsas([]))
         self.assertFalse(os.path.exists(config_io.CONFIG_PATH))
         self.assertFalse(os.path.exists(relatorio.HISTORICO_PATH))
+
+
+class TesteEscolhaDaPP(TesteIsolado):
+    """Sem planilha: a etapa PP pode ser a normal ou a Ordem Cronológica."""
+
+    def test_pp_normal_por_padrao_e_ordem_cronologica_quando_escolhida(self):
+        from amigo.automacoes import pp, pp_ordem_cronologica
+        self.assertIs(lm._funcoes_das_etapas({})["PP"], pp)
+        self.assertIs(lm._funcoes_das_etapas({lm.CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL: "sim"})["PP"],
+                      pp_ordem_cronologica)
+
+    def test_escolha_fica_guardada_com_os_parametros(self):
+        textos = {"data": "08122026", "processo": "0029.065877/2026-75", "mes_referencia": "11/2026",
+                  lm.CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL: "sim"}
+        parametros, erros = lm.montar_parametros_manuais(textos)
+        self.assertEqual(erros, {})
+        self.assertEqual(parametros[lm.CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL], "sim")
+        salvos = lm.parametros_manuais_salvos({lm.CHAVE_CONFIG_PARAMETROS_MANUAL: parametros})
+        self.assertEqual(salvos[lm.CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL], "sim")
+        config = lm.config_para_lancamento_manual({}, parametros)
+        self.assertTrue(lm.usa_pp_ordem_cronologica(config))
+
+    def test_confirmacao_mostra_o_tipo_de_pp(self):
+        from amigo import confirmacao
+        campos, textos = confirmacao.dados_lancamento_manual({lm.CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL: "sim"})
+        self.assertIn(("🧾  Tipo de PP", "PP Ordem Cronológica"), campos)
+        self.assertIn("📝  Justificativa", [rotulo for rotulo, _t in textos])
+        campos, _ = confirmacao.dados_lancamento_manual({})
+        self.assertIn(("🧾  Tipo de PP", "PP normal"), campos)

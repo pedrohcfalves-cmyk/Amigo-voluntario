@@ -78,6 +78,28 @@ class TesteCE(_Base):
         self.assertIn("529.982.247-25", valor)
         self.assertNotIn("#btnManutencao_BtnIncluir", sigef.cliques())
 
+    def test_cpf_divergente_nao_clica_e_avisa_na_planilha(self):
+        # O CPF da planilha não é credor: o SIGEF lista o CPF seguinte.
+        retorno, valor, sigef = self.rodar(novo_item(), sigef=SigefFalso(cpf_primeira_linha_credor="421.740.312-72"))
+        self.assertFalse(retorno)
+        self.assertTrue(valor.startswith("CPF DIVERGENTE"), valor)
+        self.assertIn("529.982.247-25", valor)
+        self.assertIn("421.740.312-72", valor)
+        self.assertFalse(any("GridLink" in c for c in sigef.cliques()))
+        self.assertNotIn("#btnManutencao_BtnIncluir", sigef.cliques())
+
+    def test_cpf_divergente_na_simulacao_mostra_o_motivo(self):
+        _r, valor, sigef = self.rodar(novo_item(), simulacao=True,
+                                      sigef=SigefFalso(cpf_primeira_linha_credor="421.740.312-72"))
+        self.assertTrue(valor.startswith("SIMULADO ✗"), valor)
+        self.assertIn("CPF DIVERGENTE", valor)
+
+    def test_cpf_igual_com_mascara_diferente_segue(self):
+        # Mesmo CPF, sem máscara na grade: padronizado antes de comparar.
+        retorno, valor, _sigef = self.rodar(novo_item(), sigef=SigefFalso(cpf_primeira_linha_credor="52998224725"))
+        self.assertEqual(retorno, 1)
+        self.assertEqual(valor, "2027CE000111")
+
     def test_incluir_sem_numero_nao_conta_como_feita(self):
         # SIGEF demorou: o campo da CE continua vazio depois do Incluir.
         with mock.patch.object(modulo_ce, "TIMEOUT_PADRAO_SIGEF", 200), \
@@ -238,3 +260,43 @@ class TesteNumeroDocumentoCE(_Base):
         for vazio in ("", "   "):
             _r, _v, sigef = self.rodar(novo_item(), config=dict(CONFIG, numero_documento=vazio))
             self.assertEqual(self._preenchido(sigef, "#txtNuDocumento"), ["12/2026"])
+
+
+class TesteOBUnitaria(_Base):
+    """1 OB para cada PP, com as mesmas conferências da OB em lote."""
+    modulo, funcao, coluna = modulo_ob, "gerar_ob_unitaria", "COL_OB_GERADA"
+
+    def test_gera_uma_ob_por_pp(self):
+        retorno, valor, sigef = self.rodar(novo_item(pp="2027PP000333"), linhas=3)
+        self.assertEqual(retorno, (3, 3))  # 3 PPs -> 3 OBs (a em lote faria 1)
+        self.assertEqual(valor, "2027OB000444")
+        self.assertEqual(sigef.cliques().count("#SIGEFBotoesManutencao_BtnIncluir"), 3)
+
+    def test_em_lote_junta_as_mesmas_3_numa_ob(self):
+        self.funcao = "gerar_ob"
+        retorno, _valor, sigef = self.rodar(novo_item(pp="2027PP000333"), linhas=3)
+        self.assertEqual(retorno, (3, 1))
+        self.assertEqual(sigef.cliques().count("#SIGEFBotoesManutencao_BtnIncluir"), 1)
+
+    def test_simulacao_nao_confirma(self):
+        _r, valor, sigef = self.rodar(novo_item(pp="2027PP000333"), simulacao=True)
+        self.assertNotIn("#SIGEFBotoesManutencao_BtnIncluir", sigef.cliques())
+        self.assertTrue(valor.startswith("SIMULADO ✓"), valor)
+
+    def test_sem_planilha_escolhe_a_ob(self):
+        from amigo import lancamento_manual as lm
+        from amigo.automacoes import gerar_ob, gerar_ob_unitaria
+        self.assertIs(lm._funcoes_das_etapas({})["OB"], gerar_ob)
+        self.assertIs(lm._funcoes_das_etapas({lm.CHAVE_OB_UNITARIA_MANUAL: "sim"})["OB"], gerar_ob_unitaria)
+        parametros, _ = lm.montar_parametros_manuais(
+            {"data": "08122026", "processo": "0029.065877/2026-75", "mes_referencia": "11/2026",
+             lm.CHAVE_OB_UNITARIA_MANUAL: "sim"})
+        self.assertEqual(lm.parametros_manuais_salvos({lm.CHAVE_CONFIG_PARAMETROS_MANUAL: parametros})
+                         [lm.CHAVE_OB_UNITARIA_MANUAL], "sim")
+
+    def test_historico_antigo_gerar_ob_vira_em_lote(self):
+        from amigo import relatorio
+        from datetime import datetime
+        relatorio.registrar_execucao("Gerar OB", datetime(2026, 12, 8, 10), datetime(2026, 12, 8, 10, 1), 3, 3, True)
+        nomes = [d["programa"] for d in relatorio.resumo_mes("12/2026")["detalhamento"]]
+        self.assertEqual(nomes, ["Ordem Bancária em lote"])

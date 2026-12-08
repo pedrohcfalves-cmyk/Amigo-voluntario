@@ -155,6 +155,36 @@ def formatar_cpf(valor) -> str:
     return str(valor).strip()
 
 
+def normalizar_cpf(valor) -> str:
+    """
+    Padroniza um CPF para comparação: só os 11 dígitos, sem máscara.
+
+    Aceita o CPF da planilha (com/sem máscara, ou número que o Excel
+    devolve como float, ex: 1234567890.0 - o ".0" não vira dígito) e o
+    texto da grade do SIGEF ("421.740.312-72"). Completa com zeros à
+    esquerda quando o Excel comeu o zero inicial (01234567890 -> 1234567890).
+    """
+    texto = str(valor if valor is not None else "").strip()
+    texto = re.sub(r"[.,]0+$", "", texto) if re.fullmatch(r"\d+[.,]0+", texto) else texto
+    digitos = REGEX_APENAS_DIGITOS.sub("", texto)
+    return digitos.zfill(11) if digitos else ""
+
+
+def cpf_valido(valor) -> bool:
+    """Confere os 2 dígitos verificadores do CPF (a "conta" do CPF) - pega a
+    maioria dos erros de digitação (um número trocado ou dois invertidos).
+    Aceita com ou sem máscara e o número que o Excel devolve (sem o zero da
+    frente ou com ".0")."""
+    digitos = normalizar_cpf(valor)
+    if len(digitos) != 11 or digitos == digitos[0] * 11:
+        return False
+    for tamanho in (9, 10):
+        soma = sum(int(digitos[i]) * (tamanho + 1 - i) for i in range(tamanho))
+        if (soma * 10) % 11 % 10 != int(digitos[tamanho]):
+            return False
+    return True
+
+
 def formatar_valor_centavos(valor) -> str:
     """
     Converte o valor da planilha (ex: 1400, representando R$ 1.400,00)

@@ -29,8 +29,19 @@ class SigefFalso:
                  naturezas=None, justificativa_nao_fecha=False, sem_botao_fechar=False,
                  fechar_nao_fecha=False, janela_teimosa=False, sem_window_close=False,
                  cliques_perdidos=0, apaga_campos_ao_perder=False, sem_resposta=False,
-                 sucesso_so_por_script=False):
+                 sucesso_so_por_script=False, justificativa_nao_aparece=False,
+                 cpf_primeira_linha_credor=None):
         self.ano = ano
+        # Pesquisa de credor: CPF da 1ª linha da grade. None = o próprio CPF
+        # digitado em #txtNuCpf; outro valor simula o SIGEF listando o CPF
+        # "vizinho" quando o pesquisado não é credor.
+        self.cpf_primeira_linha_credor = cpf_primeira_linha_credor
+        # PP Ordem Cronológica: o clique no registro devolve a NL direto para a
+        # tela principal, sem abrir a tela de justificativa. Liga também o campo
+        # da NL na tela principal (vazio até a NL chegar).
+        self.justificativa_nao_aparece = justificativa_nao_aparece
+        self.nl_na_tela_principal = False
+        self.contexto = None
         self.credor_existe = credor_existe
         # PP Ordem Cronológica: códigos que o popup de motivos lista, e (se
         # preenchida) a mensagem de erro que a tela de justificativa devolve.
@@ -198,6 +209,9 @@ class LocalizadorFalso:
             return self.pagina.mensagem_erro
         if "MensagemSucesso" in self.seletor:
             return self.pagina.mensagem_sucesso
+        if "GridLink" in self.seletor and self.pagina.eh_popup_credor:
+            cpf = self.pagina.sigef.cpf_primeira_linha_credor
+            return cpf if cpf is not None else self.pagina.valores.get("#txtNuCpf", "")
         return ""
 
     def evaluate(self, script, *_args):
@@ -238,6 +252,14 @@ class PaginaFalsa:
         return ""
 
     def ao_clicar(self, seletor, indice=None):
+        contexto = self.sigef.contexto
+        if "divdtgGerarOrdemCronologica" in seletor and contexto is not None and contexto.ouvintes:
+            # Clique no registro vigiado por `context.on("page")` (PP Ordem Cronológica).
+            if self.sigef.justificativa_nao_aparece:
+                self.sigef.nl_na_tela_principal = True
+            else:
+                contexto.abrir_popup_justificativa()
+            return
         if self.eh_popup_natureza:
             if "dtgNatRendimento td.GridLink" in seletor and indice is not None:
                 self.sigef.natureza_escolhida = self.sigef.naturezas[indice]
@@ -349,7 +371,13 @@ class PaginaFalsa:
             return []
         return None
 
-    def evaluate(self, script, *_args):
+    def evaluate(self, script, *args):
+        if "txtNotaLancamento_SIGEFPesquisa" in script:
+            # campo da NL na tela principal: modelado só quando a justificativa não aparece
+            return self.sigef.nl_na_tela_principal if self.sigef.justificativa_nao_aparece else True
+        if (self.sigef.justificativa_nao_aparece and "input[type=text]" in script
+                and args and args[0] == "NotaLancamento"):
+            return self.sigef.nl_na_tela_principal
         if script == "window.close()" and self.eh_popup_justificativa:
             if not (self.sigef.janela_teimosa or self.sigef.sem_window_close):
                 self.fechada = True
@@ -399,6 +427,26 @@ class ContextoFalso:
         # Uma aba do SIGEF já aberta no PORTAL do ano anterior: a automação
         # precisa navegar para a tela certa, no exercício certo.
         self.pages = [PaginaFalsa(sigef, url=f"http://{DOMINIO}/SIGEF2026/SIGEFPortal.html")]
+        self.ouvintes = []
+        sigef.contexto = self
+
+    def on(self, evento, funcao):
+        # Como o Playwright de verdade: grava um atributo no ouvinte (falha em
+        # métodos embutidos, ex. `lista.append`).
+        setattr(funcao, "_amigo_ouvinte_playwright", True)
+        if evento == "page":
+            self.ouvintes.append(funcao)
+
+    def remove_listener(self, evento, funcao):
+        if evento == "page" and funcao in self.ouvintes:
+            self.ouvintes.remove(funcao)
+
+    def abrir_popup_justificativa(self):
+        popup = PaginaFalsa(self.sigef, url=f"http://{DOMINIO}/popup")
+        popup.eh_popup_justificativa = True
+        self.sigef.paginas_abertas.append(popup)
+        for funcao in list(self.ouvintes):
+            funcao(popup)
 
     def new_page(self):
         pagina = PaginaFalsa(self.sigef)

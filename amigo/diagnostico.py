@@ -222,7 +222,7 @@ _DICAS = (
     (r"não confere|não conferem|valor l[ií]quido",
      "O valor da planilha é diferente do que está no SIGEF. Confira a coluna de valor e o documento no SIGEF."),
     (r"CPF|credor|Credor", "O credor não foi achado/selecionado. Confira o CPF da linha e se o credor existe no SIGEF."),
-    (r"pywin32|win32com", "O pywin32 (Excel) não está instalado ou não carregou. Reabra o Amigo para refazer a checagem."),
+    (r"pywin32|win32com", "O pywin32 (Excel) não está instalado ou não carregou. Reabra o Seduc pag para refazer a checagem."),
     (r"Nenhum dado|linha inicial", "Nenhuma linha para processar. Confira a \"Linha inicial\" e a aba escolhida."),
 )
 

@@ -1,5 +1,5 @@
 # ==============================================================================
-# Amigo - Automações SIGEF
+# Seduc pag (antigo Amigo) - Automações SIGEF
 # ==============================================================================
 
 # Ambientes virtuais
@@ -45,6 +45,7 @@ dist/*
 *.egg-info/
 *.spec
 Amigo.exe
+Seduc pag.exe
 build.log
 build_status.txt
 
@@ -57,3 +58,11 @@ debug_log.txt
 py_probe.txt
 *.tgz
 Amigo.exe.antigo
+Seduc pag.exe.antigo
+backup_*/
+*.bak
+*.bak_*
+
+# Diagnóstico automático (fotos e HTML das telas do SIGEF com dados reais;
+# o programa apaga sozinho depois de 1 dia)
+diagnostico/

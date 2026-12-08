@@ -1,4 +1,8 @@
-# Amigo — Automações SIGEF  (versão 7.2.9)
+# Seduc pag — Automações SIGEF  (versão 7.3.1)
+
+> O aplicativo se chamava **Amigo**. Mudou só o nome que aparece na tela e o
+> do executável (`Seduc pag.exe`); o código continua no pacote `amigo` e as
+> configurações, o histórico e o login salvo do Chrome continuam os mesmos.
 
 Automação de terminal para as rotinas de pagamento do **SIGEF** (Sistema
 Integrado de Gestão Financeira), inspirada em fluxos de RPA (tipo Power
@@ -13,6 +17,44 @@ Automate Desktop), usando:
 > produção (`sigef.sefin.ro.gov.br`) — tudo que as automações fizerem tem
 > efeito real. O único lugar que precisa ser alterado para trocar de
 > ambiente é `DOMINIO_SIGEF`, em `amigo/constantes.py`.
+
+## Novidades da versão 7.3.1
+
+- **Novo nome: Seduc pag** (antes "Amigo") e executável `Seduc pag.exe`.
+- **Sem planilha:** os dados das pessoas entram numa **tabela** que funciona
+  como planilha (digitar, Tab/Enter, colar do Excel com Ctrl+V, abrir um
+  `.xlsx`), com contorno nas células, a célula atual destacada e a coluna
+  Conferência (✅/❗). Tela guiada por 5 passos com "👉 Próximo passo",
+  escolha da **PP normal ou PP Ordem Cronológica** e da **Ordem Bancária em
+  lote ou unitária**.
+- **Ordem Bancária unitária** (nº 14): 1 OB para cada PP, com as mesmas
+  conferências (PP, CPF e valor) da **Ordem Bancária em lote** (a antiga
+  "Gerar OB", 30 PPs por OB).
+- **CE confere a conta do CPF antes de abrir o SIGEF:** linha com CPF que
+  não confere fica anotada na coluna da CE e é pulada; as outras seguem.
+- **Correção da Ordem Bancária:** o popup de pesquisa não fica mais parado
+  quando o SIGEF reaproveita uma janela já aberta, nem quando fecha no
+  próprio clique de Confirmar.
+
+## Novidades da versão 7.3.0
+
+- **Conferência antes de QUALQUER automação**, em 2 etapas: primeiro a tela
+  mostra só os dados que aquela automação vai usar (ex: CE = Data, Processo,
+  Mês referência, Número Documento e o texto da Observação; PP Ordem
+  Cronológica = parâmetros + Motivo da quebra, Natureza do rendimento e
+  Justificativa) e pergunta **"Os dados estão corretos?"**; depois pergunta
+  **"Deseja realmente continuar?"**. Automações sem dados próprios (as
+  "Buscar ... já feita", Conferir contas, Apagar CE) mostram só a pergunta
+  de continuar ou corrigir. Vale também no modo Sem planilha e no terminal.
+- **Acessibilidade** (menu ⚙ Configurar > ♿ Acessibilidade): tamanho das
+  letras (até 150%), alto contraste, contorno de foco visível, explicações
+  que aparecem também pelo teclado (Tab), Enter aperta o botão em foco e
+  atalhos (Ctrl+1..8 troca de tela, Ctrl+M mensagens, F1 lista de atalhos).
+- **Mais leve**: o painel de mensagens é escrito em lote e guarda só as
+  últimas 4000 linhas (a janela não fica lenta em execuções longas). A
+  velocidade das automações no SIGEF não muda.
+- **build_exe.bat** agora recompila sempre do zero (`--clean`), garantindo
+  um Amigo.exe novo a cada build.
 
 ## Novidades da versão 7.2.9
 
@@ -185,12 +227,13 @@ Automate Desktop), usando:
 | 5 | **PP** | Prepara o pagamento (Preparação de Pagamento). |
 | 6 | **Raspar PP** | Recupera o número de uma PP já gerada. |
 | 7 | **Raspar contas** | Confere banco/agência/conta gravados no SIGEF. |
-| 8 | **Gerar OB** | Gera a Ordem Bancária, em lotes de 30. |
+| 8 | **Ordem Bancária em lote** | Gera a Ordem Bancária, juntando até 30 PPs em cada OB. |
 | 9 | **Raspar OB** | *(reservado — ainda não implementado)* |
 | 10 | **Confirmar OB** | *(ainda não implementado)* |
 | 11 | **PP Ordem Cronológica** | A mesma PP, mas pelo caminho *Obedece Ordem Cronológica*: justifica a quebra da ordem (motivo + data + texto) antes de seguir; depois preenche a aba REINF (natureza do rendimento + motivo de não retenção do IRRF 9). |
 | 12 | **Cancelar NL** | Cancela a NL (confere NL e valor líquido antes), com o motivo e a observação definidos nos Parâmetros. Fora da cadeia: usa a CE, a NL e o valor já na planilha. |
 | 13 | **Apagar CE** (Cancelar CE) | Apaga a CE lida da coluna da CE (marca "Inativo" e confirma). Não apaga a célula da planilha: o resultado vai para a coluna P. Fora da cadeia. |
+| 14 | **Ordem Bancária unitária** | A mesma Ordem Bancária, com as mesmas conferências (PP, CPF e valor), mas 1 OB para cada PP. |
 
 As automações formam uma cadeia: **CE → NL → PP → Raspar contas → OB**.
 Cada etapa lê, da planilha, o número gerado pela etapa anterior.

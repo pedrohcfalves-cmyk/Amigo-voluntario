@@ -25,8 +25,9 @@ import traceback
 from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 
-from . import __version__
-from . import diagnostico, execucao
+from . import NOME_APP, __version__
+from . import acessibilidade, diagnostico, execucao
+from . import confirmacao as conferencia
 from .automacoes import PROGRAMAS
 from .colunas import (
     CAMPOS_COLUNAS_AVANCADAS,
@@ -57,11 +58,13 @@ from .lancamento_manual import (
     executar_cadeia,
     executar_cancelamento,
     executar_cancelamento_ce,
+    linhas_de_xlsx,
     montar_item,
     montar_item_cancelamento,
     montar_item_cancelamento_ce,
-    padronizar_campo,
     CHAVE_CONFIG_PARAMETROS_MANUAL,
+    CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL,
+    CHAVE_OB_UNITARIA_MANUAL,
     aviso_mes_referencia,
     config_para_lancamento_manual,
     montar_parametros_manuais,
@@ -71,6 +74,7 @@ from .lancamento_manual import (
 )
 from .log import adicionar_ouvinte, log_aviso, log_erro, log_info, log_sucesso, remover_ouvinte
 from .navegador import abrir_chrome_depuracao
+from .tabela_editavel import TabelaEditavel
 from .observacoes import (
     CHAVES_CONFIG_OBSERVACAO,
     LIMITE_AVISO_CARACTERES,
@@ -96,7 +100,7 @@ GRUPOS_AUTOMACOES = [
     ("NL - Nota de Lançamento", [3, 4, 12]),
     ("PP - Preparação de Pagamento", [5, 6, 11]),
     ("Conferir contas (Raspar contas)", [7]),
-    ("OB - Ordem Bancária", [8, 9, 10]),
+    ("OB - Ordem Bancária", [8, 14, 9, 10]),
 ]
 
 # Frase curta embaixo do título de cada etapa (o que ela faz, em
@@ -106,7 +110,7 @@ DESCRICOES_GRUPOS_AUTOMACOES = {
     "NL - Nota de Lançamento": "Liquida a despesa (usa a CE já anotada) e anota o número da NL. O \"Cancelar NL\" cancela a NL já anotada (motivo e observação nos Parâmetros).",
     "PP - Preparação de Pagamento": "Prepara o pagamento (usa a CE e a NL) conferindo banco, agência e conta. A versão \"Ordem Cronológica\" justifica a quebra da ordem (motivo e texto nos Parâmetros).",
     "Conferir contas (Raspar contas)": "Confere se o banco, a agência e a conta do SIGEF são os mesmos da planilha.",
-    "OB - Ordem Bancária": "Gera a Ordem Bancária, juntando até 30 pessoas em cada OB.",
+    "OB - Ordem Bancária": "Gera a Ordem Bancária: \"em lote\" junta até 30 PPs em cada OB; \"unitária\" faz 1 OB para cada PP. As duas conferem PP, CPF e valor antes de incluir.",
 }
 
 # Texto do botão (com ícone) e a explicação que aparece ao passar o mouse,
@@ -123,22 +127,38 @@ BOTOES_AUTOMACOES = {
     11: ("▶  Fazer PP (Ordem Cronológica)", "Igual à Fazer PP, mas pelo caminho \"Obedece Ordem Cronológica\": justifica a quebra da ordem com o motivo, a Data e o texto definidos em Parâmetros > PP Ordem Cronológica e, antes de confirmar, preenche a aba REINF (natureza do rendimento dos Parâmetros e motivo de não retenção do IRRF 9)."),
     6: ("🔎  Buscar PP já feita", "Use quando a PP JÁ foi gerada: só procura o número dela e confere CE, NL e valor."),
     7: ("🔎  Conferir contas", "Confere banco, agência e conta gravados no SIGEF e escreve 'Igual' ou 'Diferente' na planilha."),
-    8: ("▶  Gerar OB", "Gera as Ordens Bancárias em lotes de até 30 pessoas e anota o número da OB de cada uma."),
+    8: ("▶  Ordem Bancária em lote", "Gera as Ordens Bancárias em lotes de até 30 PPs (1 OB para cada 30) e anota o número da OB de cada linha."),
+    14: ("▶  Ordem Bancária unitária", "Igual à em lote, mas gera 1 OB para cada PP (1 linha da planilha = 1 OB), com as mesmas conferências de PP, CPF e valor."),
     9: ("⏳  Buscar OB (em breve)", "Ainda não está pronta - clicar não faz nada no SIGEF."),
     10: ("⏳  Confirmar OB (em breve)", "Ainda não está pronta - clicar não faz nada no SIGEF."),
 }
 
-# Campos da aba "Lançamento Manual": (campo, título na tela, exemplo que
-# aparece ao lado enquanto o campo está vazio). A ordem é a ordem na tela.
-CAMPOS_TELA_MANUAL = [
-    ("cpf", "👤  CPF de quem vai receber", "Ex: 529.982.247-25 - pode digitar só os números"),
-    ("ne", "📄  Nota de Empenho (NE)", "Ex: 2026NE001234 - ou só o número: 1234"),
-    ("valor", "💰  Valor a pagar", "Ex: 1400 = R$ 1.400,00  •  1400,50 = R$ 1.400,50"),
-    ("banco", "🏦  Banco", "Ex: 1 = Banco do Brasil - só números"),
-    ("agencia", "🏢  Agência", "Ex: 1178-9 - com ou sem o traço"),
-    ("conta", "💳  Conta", "Ex: 74.508-1 - com ou sem ponto e traço"),
+# Colunas da tabela "② Dados das pessoas" da aba Sem planilha: (campo,
+# título, largura). A ordem é a ordem na tela e a de colar sem títulos.
+COLUNAS_TABELA_MANUAL = [
+    ("cpf", "CPF", 160),
+    ("ne", "Nota de Empenho", 175),
+    ("valor", "Valor", 130),
+    ("banco", "Banco", 95),
+    ("agencia", "Agência", 115),
+    ("conta", "Conta", 130),
 ]
-TITULOS_CAMPOS_MANUAL = {campo: titulo for campo, titulo, _dica in CAMPOS_TELA_MANUAL}
+TITULOS_CAMPOS_MANUAL = {campo: titulo for campo, titulo, _largura in COLUNAS_TABELA_MANUAL}
+
+# Os 5 passos da trilha no topo da aba Sem planilha (1 por cartão ① a ⑤).
+PASSOS_MANUAL = [("⚙", "Preparar"), ("👥", "Pessoas"), ("📋", "Lista"), ("▶", "Lançar"), ("📊", "Resultados")]
+
+# As 2 OBs do Sem planilha: (valor guardado, nome, explicação).
+OPCOES_OB_MANUAL = [
+    ("", "Ordem Bancária em lote", "Junta até 30 PPs numa OB"),
+    ("sim", "Ordem Bancária unitária", "1 OB para cada PP"),
+]
+
+# As 2 PPs que o Sem planilha sabe fazer: (valor guardado, nome, explicação).
+OPCOES_PP_MANUAL = [
+    ("", "PP normal", "A de sempre (\"Não obedece ordem cronológica\")"),
+    ("sim", "PP Ordem Cronológica", "Obedece a ordem e justifica a quebra"),
+]
 
 # Campos do cancelamento de NL (Sem planilha): (campo, título, exemplo).
 CAMPOS_TELA_CANCELAMENTO = [
@@ -223,6 +243,8 @@ FONTE_NUMERO_GRANDE = (FAMILIA_FONTE, 24, "bold")
 FONTE_LOG = ("Consolas", 11)
 FONTE_DICA = (FAMILIA_FONTE, 11)
 FONTE_DICA_NEGRITO = (FAMILIA_FONTE, 11, "bold")
+FONTE_MARCA = (FAMILIA_FONTE, 20, "bold")
+FONTE_DIREITOS = (FAMILIA_FONTE, 9)
 
 ESTILO_ENTRADA_NORMAL = "TEntry"
 ESTILO_ENTRADA_CONFLITO = "Conflito.TEntry"
@@ -255,6 +277,51 @@ ESTILOS_COM_VERSAO_CARTAO = [
 ]
 
 
+# Contorno de foco do teclado bem visível (ver amigo/acessibilidade.py).
+FOCO_VISIVEL = True
+# Tamanho das letras escolhido em Acessibilidade (1.0 = 100%): o menu
+# lateral, que tem largura fixa, cresce junto para os textos não cortarem.
+FATOR_TEXTO = 1.0
+
+# Mensagens do painel: acima disso, as mais antigas saem (a janela não
+# fica lenta depois de horas de automação).
+LIMITE_LINHAS_LOG = 4000
+# Quantos itens da fila de mensagens são tratados por vez (o resto fica
+# para a próxima volta, para a janela continuar respondendo).
+ITENS_FILA_POR_VOLTA = 400
+
+
+def _aplicar_acessibilidade(prefs: dict) -> None:
+    """
+    Aplica as preferências de acessibilidade nas cores e letras do tema.
+    Precisa rodar ANTES de `_aplicar_tema_escuro` e de montar as telas:
+    todas as telas leem estas constantes na hora de se desenhar.
+    """
+    global FOCO_VISIVEL, CORES_NIVEL_LOG, FATOR_TEXTO
+    modulo = globals()
+    for nome, cor in acessibilidade.paleta(prefs).items():
+        if nome in modulo:
+            modulo[nome] = cor
+    fator = acessibilidade.fator_texto(prefs)
+    FATOR_TEXTO = fator
+    if fator != 1.0:
+        for nome in list(modulo):
+            if nome.startswith("FONTE_") and isinstance(modulo[nome], tuple):
+                modulo[nome] = acessibilidade.escalar_fonte(modulo[nome], fator)
+    FOCO_VISIVEL = bool(acessibilidade.preferencias({acessibilidade.CHAVE_CONFIG: prefs})["foco_visivel"])
+    CORES_NIVEL_LOG = {
+        "sucesso": COR_VERDE,
+        "erro": COR_VERMELHO,
+        "aviso": COR_AMARELO,
+        "info": COR_TEXTO,
+    }
+
+
+def _foco(cor_fundo: str) -> str:
+    """Cor do contorno de foco: visível (destaque) ou "escondida" (igual ao fundo)."""
+    return COR_AZUL_CLARO if FOCO_VISIVEL else cor_fundo
+
+
 def _aplicar_tema_escuro(root: tk.Tk) -> None:
     """
     Configura o tema (cores, fontes e espaçamentos) usado em todo o
@@ -278,6 +345,8 @@ def _aplicar_tema_escuro(root: tk.Tk) -> None:
     estilo.theme_use("clam")
 
     estilo.configure(".", background=COR_FUNDO, foreground=COR_TEXTO, font=FONTE_TEXTO)
+    if FOCO_VISIVEL:
+        estilo.configure(".", focusthickness=max(1, px(2)))
     estilo.configure("TFrame", background=COR_FUNDO)
     estilo.configure("TLabel", background=COR_FUNDO, foreground=COR_TEXTO, font=FONTE_TEXTO)
     estilo.configure("Titulo.TLabel", foreground=COR_TEXTO, font=FONTE_TITULO)
@@ -300,7 +369,7 @@ def _aplicar_tema_escuro(root: tk.Tk) -> None:
         estilo.configure(
             nome_opcao, background=COR_FUNDO, foreground=COR_TEXTO, font=FONTE_TEXTO,
             indicatorbackground=COR_CAMPO, indicatorforeground=COR_AZUL_CLARO,
-            upperbordercolor=COR_BORDA, lowerbordercolor=COR_BORDA, focuscolor=COR_FUNDO,
+            upperbordercolor=COR_BORDA, lowerbordercolor=COR_BORDA, focuscolor=_foco(COR_FUNDO),
             padding=px((2, 6)), indicatormargin=px((0, 0, 10, 0)),
         )
         estilo.map(
@@ -311,7 +380,7 @@ def _aplicar_tema_escuro(root: tk.Tk) -> None:
         )
     estilo.configure(
         "Lateral.TCheckbutton", background=COR_LATERAL, foreground=COR_TEXTO, font=FONTE_TEXTO_NEGRITO,
-        indicatorbackground=COR_CAMPO, indicatorforeground="#051226", focuscolor=COR_LATERAL,
+        indicatorbackground=COR_CAMPO, indicatorforeground="#051226", focuscolor=_foco(COR_LATERAL),
         upperbordercolor=COR_BORDA, lowerbordercolor=COR_BORDA, padding=px((2, 6)),
         indicatormargin=px((0, 0, 10, 0)),
     )
@@ -349,21 +418,21 @@ def _aplicar_tema_escuro(root: tk.Tk) -> None:
 
     # ---- Menu lateral ----
     estilo.configure("Lateral.TFrame", background=COR_LATERAL)
-    estilo.configure("LateralMarca.TLabel", background=COR_LATERAL, foreground=COR_TEXTO, font=(FAMILIA_FONTE, 20, "bold"))
+    estilo.configure("LateralMarca.TLabel", background=COR_LATERAL, foreground=COR_TEXTO, font=FONTE_MARCA)
     estilo.configure("LateralSub.TLabel", background=COR_LATERAL, foreground=COR_TEXTO_SECUNDARIO, font=FONTE_DICA)
     estilo.configure("LateralGrupo.TLabel", background=COR_LATERAL, foreground=COR_TEXTO_APAGADO, font=FONTE_GRUPO_MENU)
-    estilo.configure("LateralDireitos.TLabel", background=COR_LATERAL, foreground=COR_TEXTO_APAGADO, font=(FAMILIA_FONTE, 9))
+    estilo.configure("LateralDireitos.TLabel", background=COR_LATERAL, foreground=COR_TEXTO_APAGADO, font=FONTE_DIREITOS)
     estilo.configure("LateralStatus.TLabel", background=COR_LATERAL, foreground=COR_TEXTO_SECUNDARIO, font=FONTE_DICA)
     estilo.configure("LateralStatusOk.TLabel", background=COR_LATERAL, foreground=COR_VERDE, font=FONTE_DICA_NEGRITO)
     estilo.configure("LateralStatusAviso.TLabel", background=COR_LATERAL, foreground=COR_AMARELO, font=FONTE_DICA_NEGRITO)
     estilo.configure(
         "Menu.TButton", background=COR_LATERAL, foreground=COR_TEXTO_SECUNDARIO, font=FONTE_MENU,
-        anchor="w", padding=px((18, 12)), borderwidth=0, focuscolor=COR_LATERAL,
+        anchor="w", padding=px((18, 12)), borderwidth=0, focuscolor=_foco(COR_LATERAL),
     )
     estilo.map("Menu.TButton", background=[("active", COR_BOTAO)], foreground=[("active", COR_TEXTO)])
     estilo.configure(
         "MenuAtivo.TButton", background=COR_MENU_ATIVO, foreground=COR_TEXTO, font=FONTE_MENU_ATIVO,
-        anchor="w", padding=px((18, 12)), borderwidth=0, focuscolor=COR_MENU_ATIVO,
+        anchor="w", padding=px((18, 12)), borderwidth=0, focuscolor=_foco(COR_MENU_ATIVO),
     )
     estilo.map("MenuAtivo.TButton", background=[("active", COR_MENU_ATIVO)])
     estilo.configure("MenuMarca.TFrame", background=COR_LATERAL)
@@ -376,7 +445,7 @@ def _aplicar_tema_escuro(root: tk.Tk) -> None:
         estilo.configure(f"Gaveta{nivel.capitalize()}.TLabel", background=COR_LATERAL, foreground=cor, font=FONTE_DICA)
     estilo.configure(
         "Gaveta.TButton", background=COR_LATERAL, foreground=COR_AZUL_CLARO, font=FONTE_DICA_NEGRITO,
-        padding=px((10, 6)), borderwidth=0, focuscolor=COR_LATERAL,
+        padding=px((10, 6)), borderwidth=0, focuscolor=_foco(COR_LATERAL),
     )
     estilo.map("Gaveta.TButton", background=[("active", COR_BOTAO)])
 
@@ -394,6 +463,7 @@ def _aplicar_tema_escuro(root: tk.Tk) -> None:
     estilo.configure(
         "Principal.TButton", background=COR_AZUL_CLARO, foreground="#051226",
         font=FONTE_BOTAO_PRINCIPAL, padding=px((22, 12)), borderwidth=0,
+        focuscolor="#051226" if FOCO_VISIVEL else COR_AZUL_CLARO,
     )
     estilo.map(
         "Principal.TButton",
@@ -403,9 +473,26 @@ def _aplicar_tema_escuro(root: tk.Tk) -> None:
     # Botão com cara de link (abre/fecha o "Como usar").
     estilo.configure(
         "Link.TButton", background=COR_FUNDO, foreground=COR_AZUL_CLARO, font=FONTE_TEXTO_NEGRITO,
-        padding=px((10, 6)), borderwidth=0, focuscolor=COR_FUNDO,
+        padding=px((10, 6)), borderwidth=0, focuscolor=_foco(COR_FUNDO),
     )
     estilo.map("Link.TButton", background=[("active", COR_BOTAO)], foreground=[("active", COR_TEXTO)])
+
+    # Sem planilha: trilha de passos e cartões de escolha - botões grandes,
+    # com o andamento escrito embaixo do nome (bom de ler e de clicar).
+    for nome, fundo, frente, fundo_mouse in (
+        ("Passo.TButton", COR_BOTAO, COR_TEXTO_SECUNDARIO, COR_BOTAO_HOVER),
+        ("PassoFeito.TButton", COR_BOTAO, COR_VERDE, COR_BOTAO_HOVER),
+        ("PassoAgora.TButton", COR_AZUL_CLARO, "#051226", COR_AZUL_HOVER),
+        ("Opcao.TButton", COR_BOTAO, COR_TEXTO, COR_BOTAO_HOVER),
+        ("OpcaoMarcada.TButton", COR_AZUL, COR_TEXTO, COR_AZUL),
+    ):
+        passo = nome.startswith("Passo")
+        estilo.configure(nome, background=fundo, foreground=frente, font=FONTE_BOTAO if passo else FONTE_SUBTITULO,
+                         padding=px((10, 12) if passo else (18, 14)), borderwidth=0,
+                         focuscolor=COR_TEXTO if FOCO_VISIVEL else fundo)
+        estilo.map(nome, background=[("active", fundo_mouse)])
+    estilo.configure("Cartao.ProximoPasso.TLabel", background=COR_CARTAO, foreground=COR_AZUL_CLARO,
+                     font=FONTE_SECAO)
 
     # ---- Caixas de digitar ----
     estilo.configure(
@@ -476,7 +563,8 @@ def _estilizar_caixa_texto(caixa: tk.Text) -> None:
         background=COR_CAMPO, foreground=COR_TEXTO, insertbackground=COR_TEXTO,
         selectbackground=COR_AZUL, selectforeground=COR_TEXTO,
         font=FONTE_LOG, relief="flat", padx=px(14), pady=px(10),
-        highlightthickness=0, borderwidth=0,
+        highlightthickness=px(2) if FOCO_VISIVEL else 0, highlightcolor=COR_AZUL_CLARO,
+        highlightbackground=COR_CAMPO, borderwidth=0,
     )
 
 
@@ -698,7 +786,27 @@ class Dica:
         self._janela = None
         widget.bind("<Enter>", self._agendar, add="+")
         widget.bind("<Leave>", self._esconder, add="+")
-        widget.bind("<ButtonPress>", self._esconder, add="+")
+        widget.bind("<ButtonPress>", self._ao_clicar, add="+")
+        # Teclado (Tab): a explicação aparece também quando o botão/campo
+        # recebe o foco - antes ela só existia para quem usa o mouse. Foco
+        # que veio de um clique não mostra (quem usa o mouse já tem o <Enter>).
+        self._clicou = False
+        widget.bind("<FocusIn>", self._ao_receber_foco, add="+")
+        widget.bind("<FocusOut>", self._esconder, add="+")
+        widget.bind("<Leave>", self._esquecer_clique, add="+")
+
+    def _esquecer_clique(self, _evento=None):
+        self._clicou = False
+
+    def _ao_clicar(self, _evento=None):
+        self._clicou = True
+        self._esconder()
+
+    def _ao_receber_foco(self, _evento=None):
+        if self._clicou:
+            self._clicou = False
+            return
+        self._agendar()
 
     def _agendar(self, _evento=None):
         self._cancelar()
@@ -782,6 +890,32 @@ def _criar_cabecalho_aba(pai, titulo: str, subtitulo: str, passos=None, ajuda_ab
     return topo
 
 
+def _secao_recolhivel(pai, titulo: str, aberta: bool = False, pady=(0, 22)) -> ttk.Frame:
+    """Botão "▸ título" que mostra/esconde o quadro devolvido - para o que só
+    se usa de vez em quando não ocupar a tela de todo mundo."""
+    caixa = ttk.Frame(pai)
+    caixa.pack(fill="x", pady=pady)
+    botao = ttk.Button(caixa, style="Link.TButton")
+    botao.pack(anchor="w")
+    conteudo = ttk.Frame(caixa)
+    estado = {"aberta": aberta}
+
+    def atualizar():
+        botao.config(text=("▾  " if estado["aberta"] else "▸  ") + titulo)
+        if estado["aberta"]:
+            conteudo.pack(fill="x", pady=(10, 0))
+        else:
+            conteudo.pack_forget()
+
+    def alternar():
+        estado["aberta"] = not estado["aberta"]
+        atualizar()
+
+    botao.config(command=alternar)
+    atualizar()
+    return conteudo
+
+
 def _texto_ajuda_campo(pai, texto: str) -> ttk.Label:
     """Texto pequeno de ajuda, logo ABAIXO de um campo (exemplo, dica ou
     a conferência do que foi digitado)."""
@@ -798,10 +932,214 @@ def _mostrar_retorno_campo(rotulo, tipo: str, texto: str) -> None:
     _estilo(rotulo, estilos[tipo])
 
 
+class DialogoConfirmacao:
+    """
+    Conferência obrigatória ANTES de qualquer automação (ver
+    amigo/confirmacao.py), em até 2 etapas na mesma janela:
+
+      1. "Os dados estão corretos?"  - mostra SÓ os dados que aquela
+         automação usa (Data, Processo, Observação, Motivo...), com os
+         textos longos inteiros, numa caixa que dá para ler e copiar.
+      2. "Deseja realmente continuar?" - modo (simulação / de verdade), onde
+         vai rodar e o aviso do que vai acontecer.
+
+    Sem dados próprios, abre direto na etapa 2. "Corrigir", Esc ou fechar
+    a janela = não roda nada.
+
+    Acessível pelo teclado: Tab/Shift+Tab passa pelos botões, Enter aperta
+    o botão em foco, Esc corrige. O título da janela é a própria pergunta
+    (o Narrador do Windows lê o título ao abrir). Para ninguém confirmar
+    sem querer (Enter "segurado" da tela anterior), os botões só aceitam
+    clique/tecla depois de um instante.
+    """
+
+    ATRASO_SEGURANCA_MS = 450
+
+    def __init__(self, pai, titulo: str, campos, textos, aviso: str = "", contexto: str = "",
+                 simulacao: bool = False, avisos_extras=None):
+        self.pai = pai
+        self.titulo = titulo
+        self.campos = list(campos or [])
+        self.textos = list(textos or [])
+        self.aviso = aviso
+        self.contexto = contexto
+        self.simulacao = simulacao
+        self.avisos_extras = [a for a in (avisos_extras or []) if a]
+        self.resultado = False
+        self._pronto = False
+        self._etapas = 2 if (self.campos or self.textos) else 1
+
+        self.janela = tk.Toplevel(pai)
+        self.janela.withdraw()
+        self.janela.configure(bg=COR_FUNDO, highlightthickness=1, highlightbackground=COR_BORDA)
+        self.janela.transient(pai.winfo_toplevel())
+        self.janela.resizable(True, True)
+        self.janela.protocol("WM_DELETE_WINDOW", self._corrigir)
+        self.janela.bind("<Escape>", lambda _e: self._corrigir())
+        self.janela.bind("<Return>", self._apertar_foco)
+        self.janela.bind("<KP_Enter>", self._apertar_foco)
+
+        self.corpo = ttk.Frame(self.janela, padding=px((32, 26, 32, 24)))
+        self.corpo.pack(fill="both", expand=True)
+
+        if self._etapas == 2:
+            self._montar_etapa_dados()
+        else:
+            self._montar_etapa_continuar()
+
+    # ---- execução ----
+    def _ajustar_tamanho(self):
+        """Tamanho certo para o conteúdo da etapa atual, centralizada no programa."""
+        self.janela.geometry("")  # deixa o Tk medir de novo
+        self.janela.update_idletasks()
+        largura = max(px(760), min(self.janela.winfo_reqwidth(), px(1000)))
+        altura = min(self.janela.winfo_reqheight(), int(self.janela.winfo_screenheight() * 0.88))
+        raiz = self.pai.winfo_toplevel()
+        x = raiz.winfo_rootx() + max(0, (raiz.winfo_width() - largura) // 2)
+        y = raiz.winfo_rooty() + max(0, (raiz.winfo_height() - altura) // 3)
+        self.janela.geometry(f"{largura}x{altura}+{x}+{y}")
+
+    def mostrar(self) -> bool:
+        self._ajustar_tamanho()
+        self.janela.deiconify()
+        self.janela.lift()
+        try:
+            self.janela.grab_set()
+        except tk.TclError:
+            pass
+        self._focar_principal()
+        self.janela.wait_window()
+        return self.resultado
+
+    def _armar(self):
+        self._pronto = False
+        self.janela.after(self.ATRASO_SEGURANCA_MS, lambda: setattr(self, "_pronto", True))
+
+    def _limpar(self):
+        for filho in self.corpo.winfo_children():
+            filho.destroy()
+
+    def _apertar_foco(self, _evento=None):
+        widget = self.janela.focus_get()
+        if isinstance(widget, ttk.Button):
+            widget.invoke()
+            return "break"
+        return None
+
+    def _focar_principal(self):
+        try:
+            self.botao_principal.focus_set()
+        except (AttributeError, tk.TclError):
+            pass
+
+    # ---- partes comuns ----
+    def _cabecalho(self, etapa: int, pergunta: str):
+        self.janela.title(f"{NOME_APP} - {pergunta}")
+        if self._etapas == 2:
+            ttk.Label(self.corpo, text=f"ETAPA {etapa} DE 2", style="Dica.TLabel").pack(anchor="w")
+        ttk.Label(self.corpo, text=pergunta, style="Titulo.TLabel", wraplength=px(880),
+                  justify="left").pack(anchor="w", pady=(4, 6))
+        ttk.Label(self.corpo, text=f"🤖  {self.titulo}", style="Subtitulo.TLabel", wraplength=px(880),
+                  justify="left").pack(anchor="w")
+        modo = ("🧪  SIMULAÇÃO - confere tudo, mas para antes de confirmar (nada é gerado)."
+                if self.simulacao else
+                "⚠  DE VERDADE - ambiente de produção do SIGEF.")
+        ttk.Label(self.corpo, text=modo, style="Aviso.TLabel" if not self.simulacao else "DicaOk.TLabel",
+                  wraplength=px(880), justify="left").pack(anchor="w", pady=(6, 16))
+
+    def _botoes(self, texto_principal: str, comando_principal, texto_corrigir: str = "✏  Corrigir"):
+        ttk.Label(self.corpo, text="Enter = botão destacado   •   Esc = corrigir   •   Tab = trocar de botão",
+                  style="Dica.TLabel").pack(side="bottom", anchor="e", pady=(10, 0))
+        barra = ttk.Frame(self.corpo)
+        barra.pack(side="bottom", fill="x", pady=(18, 0))
+        self.botao_principal = ttk.Button(barra, text=texto_principal, style="Principal.TButton",
+                                          command=lambda: self._se_pronto(comando_principal))
+        self.botao_principal.pack(side="right")
+        botao_corrigir = ttk.Button(barra, text=texto_corrigir, command=self._corrigir)
+        botao_corrigir.pack(side="right", padx=(0, 12))
+        self._armar()
+
+    def _se_pronto(self, comando):
+        if self._pronto:
+            comando()
+
+    # ---- etapa 1: os dados ----
+    def _montar_etapa_dados(self):
+        self._limpar()
+        self._cabecalho(1, "Os dados estão corretos?")
+        self._botoes("✔  Sim, estão corretos", self._montar_etapa_continuar)
+
+        cartao = Cartao(self.corpo, text="Dados que esta automação vai usar")
+        cartao.pack(fill="both", expand=True)
+        if self.campos:
+            grade = ttk.Frame(cartao)
+            grade.pack(fill="x")
+            for linha, (rotulo, valor) in enumerate(self.campos):
+                ttk.Label(grade, text=rotulo, style="Campo.TLabel").grid(
+                    row=linha, column=0, sticky="nw", padx=(0, 18), pady=4)
+                rotulo_valor = ttk.Label(grade, text=valor, wraplength=px(540), justify="left",
+                                         style="Aviso.TLabel" if valor == conferencia.VAZIO else "TLabel")
+                rotulo_valor._quebra_automatica = True  # quebra fixa: cabe na coluna da direita
+                rotulo_valor.grid(row=linha, column=1, sticky="w", pady=4)
+            grade.columnconfigure(1, weight=1)
+        for rotulo, texto in self.textos:
+            ttk.Label(cartao, text=rotulo, style="Campo.TLabel").pack(anchor="w", pady=(14, 6))
+            linhas = max(2, min(7, len(texto) // 80 + texto.count("\n") + 1))
+            caixa = tk.Text(cartao, height=linhas, wrap="word", takefocus=True)
+            _estilizar_caixa_texto(caixa)
+            caixa.configure(font=FONTE_TEXTO)
+            caixa.insert("1.0", texto)
+            caixa.configure(state="disabled")  # só leitura (dá para selecionar e copiar)
+            caixa.pack(fill="x")
+        vazios = conferencia.campos_vazios(self.campos, self.textos)
+        for aviso in self.avisos_extras + ([f"Sem preenchimento: {', '.join(vazios)}. Confira nos Parâmetros."]
+                                           if vazios else []):
+            ttk.Label(cartao, text=f"⚠  {aviso}", style="Aviso.TLabel", wraplength=820,
+                      justify="left").pack(anchor="w", pady=(12, 0))
+        _ajustar_cartoes(cartao)
+        self._focar_principal()
+
+    # ---- etapa 2: continuar? ----
+    def _montar_etapa_continuar(self):
+        self._limpar()
+        self._cabecalho(self._etapas, "Deseja realmente continuar?")
+        self._botoes("▶  Continuar", self._continuar)
+        cartao = Cartao(self.corpo, text="O que vai acontecer")
+        cartao.pack(fill="both", expand=True)
+        if self.contexto:
+            ttk.Label(cartao, text=f"📍  {self.contexto}", style="Instrucao.TLabel", wraplength=820,
+                      justify="left").pack(anchor="w", pady=(0, 10))
+        if self.aviso:
+            ttk.Label(cartao, text=self.aviso, wraplength=820, justify="left").pack(anchor="w")
+        if self._etapas == 1:
+            for aviso in self.avisos_extras:
+                ttk.Label(cartao, text=f"⚠  {aviso}", style="Aviso.TLabel", wraplength=820,
+                          justify="left").pack(anchor="w", pady=(12, 0))
+        _ajustar_cartoes(cartao)
+        if self.janela.winfo_viewable():
+            self._ajustar_tamanho()
+        self._focar_principal()
+
+    def _continuar(self):
+        self.resultado = True
+        self._fechar()
+
+    def _corrigir(self):
+        self.resultado = False
+        self._fechar()
+
+    def _fechar(self):
+        try:
+            self.janela.grab_release()
+        except tk.TclError:
+            pass
+        self.janela.destroy()
+
+
 class AplicativoAmigo:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title(f"Amigo {__version__} - Automações SIGEF")
+        self.root.title(f"{NOME_APP} {__version__} - Automações SIGEF")
         self.root.geometry("1360x880")
         self.root.minsize(1100, 700)
 
@@ -820,12 +1158,9 @@ class AplicativoAmigo:
         self.cartoes_estatisticas = {}
 
         # Aba "Lançamento Manual" (sem planilha).
-        self.vars_manual = {}
         self.vars_parametros_manual = {}
         self.entradas_parametros_manual = {}
         self.retornos_parametros_manual = {}
-        self.entradas_manual = {}
-        self.retornos_manual = {}
         self.itens_manual_pendentes = []    # [(número da pessoa, item)] - ainda não lançados
         self.itens_manual_resultados = {}   # {número da pessoa: item} - já passaram pela cadeia
         self.contador_manual = 0
@@ -870,7 +1205,7 @@ class AplicativoAmigo:
 
         cartao = Cartao(self.frame_preparo)
         cartao.place(relx=0.5, rely=0.45, anchor="center", relwidth=0.62)
-        ttk.Label(cartao, text="🤝  Amigo", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(cartao, text=f"🤝  {NOME_APP}", style="Titulo.TLabel").pack(anchor="w")
         ttk.Label(
             cartao, text="Preparando tudo para você...", style="Secao.TLabel",
         ).pack(anchor="w", pady=(10, 4))
@@ -904,7 +1239,7 @@ class AplicativoAmigo:
                 self._log_preparo("Tudo certo - nada precisa ser baixado desta vez.")
                 ok = True
             else:
-                self._log_preparo("Primeira vez usando o Amigo neste computador - preparando:")
+                self._log_preparo("Primeira vez usando o Seduc pag neste computador - preparando:")
                 for item in pendencias:
                     self._log_preparo(f"  - {item}")
                 ok = instalar_dependencias(self._log_preparo)
@@ -917,7 +1252,7 @@ class AplicativoAmigo:
         self.barra_preparo.stop()
         if not ok:
             messagebox.showwarning(
-                "Amigo",
+                NOME_APP,
                 "Não foi possível preparar automaticamente tudo que o sistema precisa "
                 "(veja o log). Você pode continuar, mas alguma automação pode falhar até "
                 "isso ser resolvido - reabrir o aplicativo tenta de novo.",
@@ -935,6 +1270,7 @@ class AplicativoAmigo:
         ("TRABALHAR", "manual", "✍   Sem planilha", "Digitar os dados de cada pessoa e lançar CE → NL → PP → OB."),
         ("CONFIGURAR", "parametros", "⚙   Parâmetros", "Data, processo, mês e textos usados nas automações."),
         ("CONFIGURAR", "colunas", "🧱   Colunas", "Em qual coluna do Excel está cada informação."),
+        ("CONFIGURAR", "acessibilidade", "♿   Acessibilidade", "Tamanho das letras, alto contraste e atalhos de teclado."),
         ("ACOMPANHAR", "estatisticas", "📊   Estatísticas", "Quanto tempo a automação já economizou."),
         ("ACOMPANHAR", "relatorio", "📅   Relatório", "Quantos documentos foram feitos em cada mês."),
     ]
@@ -943,7 +1279,7 @@ class AplicativoAmigo:
         self.config = carregar_configuracoes()
 
         # ---- Menu lateral (esquerda) ----
-        barra_lateral = ttk.Frame(self.root, style="Lateral.TFrame", width=px(250))
+        barra_lateral = ttk.Frame(self.root, style="Lateral.TFrame", width=px(250 * FATOR_TEXTO))
         barra_lateral.pack(side="left", fill="y")
         barra_lateral.pack_propagate(False)
 
@@ -962,9 +1298,9 @@ class AplicativoAmigo:
              "número aparece \"SIMULADO ✓\" (daria certo) ou \"SIMULADO ✗\" com o motivo. "
              "Ótimo para conferir uma planilha ou treinar alguém.")
         ttk.Label(situacao, text="SITUAÇÃO", style="LateralGrupo.TLabel").pack(anchor="w", pady=(0, 8))
-        self.rotulo_lateral_planilha = ttk.Label(situacao, text="", style="LateralStatus.TLabel", wraplength=200, justify="left")
+        self.rotulo_lateral_planilha = ttk.Label(situacao, text="", style="LateralStatus.TLabel", wraplength=int(200 * FATOR_TEXTO), justify="left")
         self.rotulo_lateral_planilha.pack(anchor="w", pady=2)
-        self.rotulo_lateral_robo = ttk.Label(situacao, text="", style="LateralStatus.TLabel", wraplength=200, justify="left")
+        self.rotulo_lateral_robo = ttk.Label(situacao, text="", style="LateralStatus.TLabel", wraplength=int(200 * FATOR_TEXTO), justify="left")
         self.rotulo_lateral_robo.pack(anchor="w", pady=2)
         ttk.Label(
             situacao, text="© 2026 Pedro Henrique Carpina Farias Alves\nTodos os direitos reservados",
@@ -977,7 +1313,7 @@ class AplicativoAmigo:
                                       estilo_conteudo="Lateral.TFrame")
         marca = ttk.Frame(lateral, style="Lateral.TFrame", padding=px((24, 28, 24, 22)))
         marca.pack(fill="x")
-        ttk.Label(marca, text="🤝  Amigo", style="LateralMarca.TLabel").pack(anchor="w")
+        ttk.Label(marca, text=f"🤝  {NOME_APP}", style="LateralMarca.TLabel").pack(anchor="w")
         ttk.Label(marca, text=f"Automações do SIGEF\nVersão {__version__}", style="LateralSub.TLabel").pack(anchor="w", pady=(2, 0))
 
         grupo_atual = None
@@ -1028,6 +1364,7 @@ class AplicativoAmigo:
         self.aba_colunas = self.paginas["colunas"]
         self.aba_estatisticas = self.paginas["estatisticas"]
         self.aba_relatorio = self.paginas["relatorio"]
+        self.aba_acessibilidade = self.paginas["acessibilidade"]
 
         self._montar_aba_inicio()
         self._montar_aba_automacoes()
@@ -1036,6 +1373,7 @@ class AplicativoAmigo:
         self._montar_aba_colunas()
         self._montar_aba_estatisticas()
         self._montar_aba_relatorio()
+        self._montar_aba_acessibilidade()
         _ajustar_cartoes(self.root)
 
         adicionar_ouvinte(self._receber_log)
@@ -1045,6 +1383,7 @@ class AplicativoAmigo:
         self.root.bind_all("<MouseWheel>", self._rolar_com_mouse)
         self.root.bind_all("<Button-4>", self._rolar_com_mouse)   # Linux
         self.root.bind_all("<Button-5>", self._rolar_com_mouse)   # Linux
+        self._ligar_atalhos_teclado()
         # Em cima de uma caixa de seleção (Combobox), a roda trocava a opção sem
         # querer: agora ela rola a tela, como no resto do programa. Para trocar
         # a opção, é clicar e escolher na lista (que continua rolando normal).
@@ -1111,6 +1450,8 @@ class AplicativoAmigo:
             self.paginas[self.pagina_atual].pack_forget()
         self.paginas[chave].pack(fill="both", expand=True)
         self.pagina_atual = chave
+        if chave == "manual" and hasattr(self, "botoes_pp_manual"):
+            self._escolher_pp_manual(self.var_pp_ordem_manual.get())
         for outra, (botao, marca_ativa) in self.itens_menu.items():
             ativa = outra == chave
             botao.configure(style="MenuAtivo.TButton" if ativa else "Menu.TButton")
@@ -1136,7 +1477,7 @@ class AplicativoAmigo:
 
     def _desligar_simulacao(self):
         if self.automacao_em_andamento:
-            messagebox.showinfo("Amigo", "Espere a automação terminar para desligar a simulação.")
+            messagebox.showinfo(NOME_APP, "Espere a automação terminar para desligar a simulação.")
             return
         self.var_simulacao.set(False)
         self._ao_mudar_simulacao()
@@ -1210,7 +1551,7 @@ class AplicativoAmigo:
     def _ao_fechar(self):
         if self.automacao_em_andamento:
             if not messagebox.askyesno(
-                "Amigo",
+                NOME_APP,
                 "Uma automação ainda está trabalhando no SIGEF.\n\n"
                 "Se fechar agora, um lançamento pode ficar pela metade.\n\n"
                 "Fechar o programa mesmo assim?",
@@ -1219,7 +1560,7 @@ class AplicativoAmigo:
                 return
         elif self.itens_manual_resultados:
             if not messagebox.askyesno(
-                "Amigo",
+                NOME_APP,
                 "Os resultados da tela \"✍ Sem planilha\" NÃO ficam salvos em lugar nenhum.\n\n"
                 "Se você ainda não anotou ou copiou os números (CE, NL, PP e OB), "
                 "clique em \"Não\" e use o botão \"Copiar resultados\".\n\n"
@@ -1235,20 +1576,42 @@ class AplicativoAmigo:
         self.fila_log.put(("log", nivel, mensagem))
 
     def _drenar_fila_log(self):
+        """
+        Esvazia a fila de mensagens que as automações (em outra thread)
+        mandam para a tela. As mensagens de log são escritas EM LOTE - 1
+        só atualização da caixa de texto por volta, em vez de 1 por
+        mensagem - e do progresso só vale o último valor da volta. Isso
+        deixa a janela leve mesmo quando a automação escreve muito rápido.
+        """
+        lote_log = []
+        progresso = None
+        tratados = 0
         try:
-            while True:
+            while tratados < ITENS_FILA_POR_VOLTA:
                 item = self.fila_log.get_nowait()
+                tratados += 1
+                if item[0] == "log":
+                    lote_log.append((item[1], item[2]))
+                    continue
+                if item[0] == "progresso":
+                    progresso = (item[1], item[2])
+                    continue
+                # Itens de outro tipo mudam a tela: antes, escreve o que já veio.
+                if lote_log:
+                    self._escrever_logs_em_lote(lote_log)
+                    lote_log = []
                 if item[0] == "preparo":
                     self._escrever_preparo(item[1])
                 elif item[0] == "preparo_fim":
                     self._finalizar_preparo(item[1])
-                elif item[0] == "log":
-                    self._escrever_log(item[1], item[2])
-                elif item[0] == "progresso":
-                    self._mostrar_progresso_automacao(item[1], item[2])
         except queue.Empty:
             pass
-        self.root.after(100, self._drenar_fila_log)
+        if lote_log:
+            self._escrever_logs_em_lote(lote_log)
+        if progresso is not None:
+            self._mostrar_progresso_automacao(*progresso)
+        # Com mensagens chegando, volta logo; parado, confere com menos frequência.
+        self.root.after(60 if tratados else 150, self._drenar_fila_log)
 
     def _escrever_preparo(self, mensagem: str):
         if not hasattr(self, "texto_preparo") or not self.texto_preparo.winfo_exists():
@@ -1259,20 +1622,31 @@ class AplicativoAmigo:
         self.texto_preparo.config(state="disabled")
 
     def _escrever_log(self, nivel: str, mensagem: str):
-        if not hasattr(self, "texto_log") or not self.texto_log.winfo_exists():
+        self._escrever_logs_em_lote([(nivel, mensagem)])
+
+    def _escrever_logs_em_lote(self, mensagens):
+        if not mensagens or not hasattr(self, "texto_log") or not self.texto_log.winfo_exists():
             return
-        prefixo = PREFIXOS_NIVEL_LOG.get(nivel, "")
-        texto = f"{prefixo} {mensagem}" if prefixo else mensagem
         hora = datetime.now().strftime("%H:%M")
-        self.texto_log.config(state="normal")
-        self.texto_log.insert("end", f"{hora}  {texto}\n", nivel)
-        self.texto_log.see("end")
-        self.texto_log.config(state="disabled")
+        caixa = self.texto_log
+        caixa.config(state="normal")
+        texto = nivel = ""
+        for nivel, mensagem in mensagens:
+            prefixo = PREFIXOS_NIVEL_LOG.get(nivel, "")
+            texto = f"{prefixo} {mensagem}" if prefixo else mensagem
+            caixa.insert("end", f"{hora}  {texto}\n", nivel)
+        # Guarda só as últimas LIMITE_LINHAS_LOG linhas (as antigas saem).
+        excesso = int(caixa.index("end-1c").split(".")[0]) - LIMITE_LINHAS_LOG
+        if excesso > 0:
+            caixa.delete("1.0", f"{excesso + 1}.0")
+        if self.gaveta_aberta:
+            caixa.see("end")
+        caixa.config(state="disabled")
 
         # Gaveta fechada: mostra a última mensagem (cortada, numa linha só).
         resumo = texto if len(texto) <= 150 else texto[:147] + "..."
         if not self.gaveta_aberta:
-            self.mensagens_nao_vistas += 1
+            self.mensagens_nao_vistas += len(mensagens)
         self.rotulo_ultima_mensagem.config(text=f"{hora}   {resumo}")
         _estilo(self.rotulo_ultima_mensagem, f"Gaveta{nivel.capitalize()}.TLabel"
                 if nivel in CORES_NIVEL_LOG else "Gaveta.TLabel")
@@ -1324,7 +1698,7 @@ class AplicativoAmigo:
         cartao_chrome.pack(fill="x", pady=(0, 22))
         ttk.Label(
             cartao_chrome,
-            text="Antes de lançar, abra o Chrome do Amigo e entre no SIGEF com a sua conta e senha. "
+            text="Antes de lançar, abra o Chrome do Seduc pag e entre no SIGEF com a sua conta e senha. "
                  "O programa usa esse mesmo Chrome para fazer as etapas - deixe-o aberto.",
             style="Instrucao.TLabel", wraplength=900, justify="left",
         ).pack(anchor="w")
@@ -1527,13 +1901,14 @@ class AplicativoAmigo:
             )
             linha_botoes = ttk.Frame(grupo)
             linha_botoes.pack(fill="x")
-            for numero in numeros:
+            for posicao, numero in enumerate(numeros):
                 texto_botao, explicacao = BOTOES_AUTOMACOES[numero]
                 botao = ttk.Button(
                     linha_botoes, text=texto_botao, state="disabled",
                     command=lambda n=numero: self._executar_automacao(n),
                 )
-                botao.pack(side="left", padx=(0, 10), pady=2)
+                # Até 3 por linha: com 4 botões (OB) o último não fica cortado.
+                botao.grid(row=posicao // 3, column=posicao % 3, sticky="w", padx=(0, 10), pady=2)
                 Dica(botao, explicacao)
                 self.botoes_automacao[numero] = botao
 
@@ -1601,11 +1976,11 @@ class AplicativoAmigo:
         "Planilha do Excel". False (com aviso na tela) se algo está errado."""
         linha = self.vars_parametros["linha_inicial"].get().strip()
         if linha and not (linha.isdigit() and int(linha) >= 1):
-            messagebox.showerror("Amigo", "A \"Linha inicial\" precisa ser só um número (ex: 37).")
+            messagebox.showerror(NOME_APP, "A \"Linha inicial\" precisa ser só um número (ex: 37).")
             return False
         caminho = self.vars_parametros["caminho_planilha"].get().strip().strip('"')
         if not caminho:
-            messagebox.showinfo("Amigo", "Escolha a planilha na lista (ou use \"Procurar arquivo\") antes de conectar.")
+            messagebox.showinfo(NOME_APP, "Escolha a planilha na lista (ou use \"Procurar arquivo\") antes de conectar.")
             return False
         self.config["caminho_planilha"] = caminho
         self.config["aba_planilha"] = self.vars_parametros["aba_planilha"].get().strip()
@@ -1685,7 +2060,7 @@ class AplicativoAmigo:
             mostradas = "\n\n".join(causas[:12])
             resto = f"\n\n... e mais {len(causas) - 12} (veja as mensagens do painel)." if len(causas) > 12 else ""
             messagebox.showwarning(
-                "Amigo",
+                NOME_APP,
                 f"Refazendo '{nome}', {len(falhas)} linha(s) deram erro de novo. "
                 f"O que deu certo já está na planilha. Causa de cada uma:\n\n{mostradas}{resto}",
             )
@@ -1693,17 +2068,17 @@ class AplicativoAmigo:
     def _executar_automacao(self, numero: int, linhas_alvo=None):
         nome, funcao = PROGRAMAS[numero]
         if self.dados is None or self.worksheet is None:
-            messagebox.showinfo("Amigo", "Conecte a planilha e leia os dados primeiro.")
+            messagebox.showinfo(NOME_APP, "Conecte a planilha e leia os dados primeiro.")
             return
         if self.automacao_em_andamento:
-            messagebox.showinfo("Amigo", "Espere a automação que já está rodando terminar.")
+            messagebox.showinfo(NOME_APP, "Espere a automação que já está rodando terminar.")
             return
         if numero == 11:
             # PP Ordem Cronológica: sem motivo, texto e data não adianta começar.
             erros_ordem_cron = ordem_cron.validar_parametros(self.config)
             if erros_ordem_cron:
                 messagebox.showwarning(
-                    "Amigo",
+                    NOME_APP,
                     "Antes de usar a PP Ordem Cronológica, ajuste:\n\n"
                     + "\n".join(f"- {erro}" for erro in erros_ordem_cron),
                 )
@@ -1714,7 +2089,7 @@ class AplicativoAmigo:
             erros_cancelar_nl = cancelar_nl_cfg.validar_parametros(self.config)
             if erros_cancelar_nl:
                 messagebox.showwarning(
-                    "Amigo",
+                    NOME_APP,
                     "Antes de usar o Cancelar NL, ajuste:\n\n"
                     + "\n".join(f"- {erro}" for erro in erros_cancelar_nl),
                 )
@@ -1740,7 +2115,14 @@ class AplicativoAmigo:
             lista = ", ".join(str(l) for l in sorted(linhas_alvo)[:15]) + (" ..." if len(linhas_alvo) > 15 else "")
             pergunta = (f"🔁 Refazer só as {len(linhas_alvo)} linha(s) que deram erro "
                         f"(linhas {lista}). As outras linhas nem abrem o SIGEF.\n\n" + pergunta)
-        if not messagebox.askyesno("Amigo", pergunta):
+        campos, textos = conferencia.dados_da_automacao(numero, self.config)
+        if not self._conferir_antes_de_rodar(
+            nome, campos, textos, aviso=pergunta, simulacao=simulacao,
+            contexto=conferencia.resumo_planilha(self.config, len(self.dados or []), linhas_alvo),
+        ):
+            log_info(f"Automação '{nome}' não iniciada: você escolheu corrigir.")
+            if campos or textos:
+                self._mostrar_pagina("parametros")
             return
 
         execucao.iniciar_execucao(simulacao=simulacao, linhas_alvo=linhas_alvo)
@@ -1842,6 +2224,15 @@ class AplicativoAmigo:
                 self.root.after(0, reabilitar)
 
         threading.Thread(target=rodar, daemon=True).start()
+
+    def _conferir_antes_de_rodar(self, titulo, campos, textos, aviso="", contexto="",
+                                 simulacao=False, avisos_extras=None) -> bool:
+        """Conferência obrigatória antes de QUALQUER automação (2 etapas:
+        dados corretos? -> continuar?). Ver `DialogoConfirmacao`."""
+        return DialogoConfirmacao(
+            self.root, titulo, campos, textos, aviso=aviso, contexto=contexto,
+            simulacao=simulacao, avisos_extras=avisos_extras,
+        ).mostrar()
 
     # ------------------------------------------------------------------
     # ABA: LANÇAMENTO MANUAL (sem planilha)
@@ -1961,17 +2352,17 @@ class AplicativoAmigo:
     def _montar_aba_manual(self):
         conteudo = _criar_area_rolavel(self.aba_manual)
 
-        _criar_cabecalho_aba(
+        topo = _criar_cabecalho_aba(
             conteudo,
             "✍  Lançar sem planilha",
-            "Digite os dados de cada pessoa e o programa faz sozinho CE → NL → PP → OB. "
-            "Não usa e não mexe na planilha do Excel.",
+            "Siga os passos de ① a ⑤. O programa faz sozinho CE → NL → PP → OB para cada pessoa, "
+            "sem usar nem mexer na planilha do Excel.",
             passos=[
                 "Preencha os parâmetros deste lançamento (data, processo e mês). Eles valem só "
                 "para esta aba.",
                 "Deixe o navegador do SIGEF aberto e com o login feito.",
-                "Digite os dados da pessoa e clique em \"➕ Adicionar à lista\". Repita para "
-                "cada pessoa.",
+                "Digite os dados das pessoas na tabela (ou copie do Excel e cole com Ctrl+V) e "
+                "clique em \"➕ Adicionar à lista\".",
                 "Clique em \"▶ Começar lançamentos\". O programa faz uma pessoa de cada vez: "
                 "CE, depois NL, depois PP e por último OB.",
                 "Os números aparecem em \"Resultados\". Eles NÃO ficam salvos: clique em "
@@ -1979,12 +2370,21 @@ class AplicativoAmigo:
             ],
             ajuda_aberta=False,
         )
+        botao_letras = ttk.Button(
+            topo, text="🔎  Letras pequenas? Aumente aqui", style="Link.TButton",
+            command=lambda: self._ir_para_pagina("acessibilidade"),
+        )
+        botao_letras.pack(anchor="w", pady=(8, 0))
+        Dica(botao_letras, "Abre a tela ♿ Acessibilidade, onde dá para aumentar o tamanho das letras "
+                           "e ligar o alto contraste em todo o programa.")
+
+        self._montar_trilha_manual(conteudo)
 
         # ---- ① Parâmetros próprios deste lançamento ----
         # Os mesmos 3 campos da aba "Parâmetros", no mesmo formato - mas
         # guardados à parte (config.json, chave
         # `CHAVE_CONFIG_PARAMETROS_MANUAL`), sem tocar nos da planilha.
-        frame_parametros = Cartao(conteudo, text="①  Parâmetros deste lançamento", padding=14)
+        frame_parametros = Cartao(conteudo, text="①  Preparar o lançamento", padding=14)
         frame_parametros.pack(fill="x", pady=(0, 22))
         ttk.Label(
             frame_parametros,
@@ -2004,17 +2404,58 @@ class AplicativoAmigo:
             self.entradas_parametros_manual[chave] = entrada
             self.retornos_parametros_manual[chave] = (retorno, dica)
 
+        # Qual PP fazer: normal ou Ordem Cronológica (2 cartões grandes).
+        area_pp = ttk.Frame(frame_parametros)
+        area_pp.grid(row=2, column=0, columnspan=3, sticky="we", pady=(16, 0))
+        ttk.Label(area_pp, text="🧾  Qual PP o programa vai fazer?", style="Campo.TLabel").pack(anchor="w")
+        opcoes_pp = ttk.Frame(area_pp)
+        opcoes_pp.pack(fill="x", pady=(8, 6))
+        self.var_pp_ordem_manual = tk.StringVar(value=salvos.get(CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL, ""))
+        self.botoes_pp_manual = {}
+        for coluna, (valor, _nome, _explica) in enumerate(OPCOES_PP_MANUAL):
+            botao_pp = ttk.Button(opcoes_pp, command=lambda v=valor: self._escolher_pp_manual(v))
+            botao_pp.grid(row=0, column=coluna, sticky="nsew", padx=(0 if coluna == 0 else 12, 0))
+            opcoes_pp.columnconfigure(coluna, weight=1, uniform="pp")
+            self.botoes_pp_manual[valor] = botao_pp
+        self.rotulo_pp_manual = _texto_ajuda_campo(area_pp, "")
+        self.rotulo_pp_manual.config(wraplength=980)
+        self.rotulo_pp_manual.pack(anchor="w")
+        self.botao_ajustar_oc_manual = ttk.Button(
+            area_pp, text="⚙  Ajustar motivo, natureza e justificativa (tela Parâmetros)",
+            style="Link.TButton", command=lambda: self._ir_para_pagina("parametros"),
+        )
+        self._escolher_pp_manual(self.var_pp_ordem_manual.get())
+
+        # Qual OB fazer: em lote ou unitária (mesmo formato da escolha da PP).
+        area_ob = ttk.Frame(frame_parametros)
+        area_ob.grid(row=3, column=0, columnspan=3, sticky="we", pady=(16, 0))
+        ttk.Label(area_ob, text="🏦  Qual Ordem Bancária o programa vai fazer?", style="Campo.TLabel").pack(anchor="w")
+        opcoes_ob = ttk.Frame(area_ob)
+        opcoes_ob.pack(fill="x", pady=(8, 6))
+        self.var_ob_unitaria_manual = tk.StringVar(value=salvos.get(CHAVE_OB_UNITARIA_MANUAL, ""))
+        self.botoes_ob_manual = {}
+        for coluna, (valor, _nome, _explica) in enumerate(OPCOES_OB_MANUAL):
+            botao_ob = ttk.Button(opcoes_ob, command=lambda v=valor: self._escolher_ob_manual(v))
+            botao_ob.grid(row=0, column=coluna, sticky="nsew", padx=(0 if coluna == 0 else 12, 0))
+            opcoes_ob.columnconfigure(coluna, weight=1, uniform="ob")
+            self.botoes_ob_manual[valor] = botao_ob
+        self._escolher_ob_manual(self.var_ob_unitaria_manual.get())
+
         # Textos de observação (padrão ou próprio) - só deste lançamento.
         area_observacoes = ttk.Frame(frame_parametros)
-        area_observacoes.grid(row=2, column=0, columnspan=3, sticky="we", pady=(12, 0))
+        area_observacoes.grid(row=4, column=0, columnspan=3, sticky="we", pady=(12, 0))
+        observacoes_recolhidas = _secao_recolhivel(
+            area_observacoes, "📝  Textos de observação da CE e da OB (opcional - já vem o texto padrão)",
+            pady=(0, 0),
+        )
         self.observacoes_manual = self._montar_observacoes(
-            area_observacoes, salvos,
+            observacoes_recolhidas, salvos,
             lambda: (self.vars_parametros_manual["mes_referencia"].get().strip(),
                      self.vars_parametros_manual["processo"].get().strip()),
         )
 
         botoes_parametros = ttk.Frame(frame_parametros)
-        botoes_parametros.grid(row=3, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        botoes_parametros.grid(row=5, column=0, columnspan=3, sticky="w", pady=(10, 0))
         botao_salvar = ttk.Button(
             botoes_parametros, text="💾  Salvar parâmetros", command=self._salvar_parametros_manual,
         )
@@ -2030,40 +2471,55 @@ class AplicativoAmigo:
                            "(os da planilha). Útil quando são iguais.")
         self._conferir_parametros_manual()
 
-        # ---- ② Formulário: dados de 1 pessoa ----
-        frame_formulario = Cartao(conteudo, text="②  Dados da pessoa", padding=14)
+        # ---- ② Tabela: dados das pessoas (digitar ou colar do Excel) ----
+        frame_formulario = Cartao(conteudo, text="②  Dados das pessoas", padding=14)
         frame_formulario.pack(fill="x", pady=(0, 22))
         ttk.Label(
             frame_formulario,
-            text="Embaixo de cada campo aparece um exemplo. Ao digitar, ele mostra ✅ como o dado "
-                 "vai ser usado, ou ❗ o que corrigir. A tecla Enter passa para o próximo campo.",
+            text="Funciona como uma planilha: clique numa célula e digite (Tab passa para a próxima, "
+                 "Enter desce). Para trazer do Excel, selecione as células lá, copie (Ctrl+C), clique "
+                 "aqui na célula onde começa e cole (Ctrl+V). Se você copiar junto a linha de títulos "
+                 "(CPF, Empenho, Valor, Banco, Agência, Conta), cada coluna vai para o lugar certo "
+                 "sozinha. A coluna Conferência mostra ✅ ou ❗ o que corrigir em cada linha.\n"
+                 "Exemplos: CPF 529.982.247-25 (ou só números) • Empenho 2026NE001234 ou 1234 • "
+                 "Valor 1400 = R$ 1.400,00 • Banco 1 • Agência 1178-9 • Conta 74.508-1",
             style="Dica.TLabel", wraplength=980, justify="left",
-        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
-
-        for indice, (campo, titulo, dica) in enumerate(CAMPOS_TELA_MANUAL):
-            var = tk.StringVar()
-            entrada, retorno = self._montar_campo(frame_formulario, 1 + indice // 3, indice % 3, titulo, dica, var)
-            var.trace_add("write", lambda *_args, c=campo: self._conferir_campo_manual(c))
-            entrada.bind("<Return>", lambda _evento, i=indice: self._proximo_campo_manual(i))
-            self.vars_manual[campo] = var
-            self.entradas_manual[campo] = entrada
-            self.retornos_manual[campo] = (retorno, dica)
+        ).pack(anchor="w", pady=(0, 8))
+        self.tabela_entrada_manual = TabelaEditavel(
+            frame_formulario, [(campo, titulo, px(largura)) for campo, titulo, largura in COLUNAS_TABELA_MANUAL],
+            self._conferir_linha_manual, cor_grade="#3a4656", cor_celula=COR_AMARELO,
+        )
+        self.tabela_entrada_manual.pack(fill="x")
+        self.tabela_entrada_manual.arvore.tag_configure("ok", foreground=COR_VERDE)
+        self.tabela_entrada_manual.arvore.tag_configure("erro", foreground=COR_VERMELHO)
 
         botoes_formulario = ttk.Frame(frame_formulario)
-        botoes_formulario.grid(row=3, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        botoes_formulario.pack(fill="x", pady=(12, 0))
         botao_adicionar = ttk.Button(
             botoes_formulario, text="➕  Adicionar à lista", style="Principal.TButton",
             command=self._adicionar_item_manual,
         )
         botao_adicionar.pack(side="left")
-        Dica(botao_adicionar, "Confere os 6 campos e coloca a pessoa na lista abaixo. Nada é lançado "
-                              "no SIGEF ainda - isso só acontece em \"▶ Começar lançamentos\".")
+        Dica(botao_adicionar, "Confere todas as linhas da tabela: as ✅ vão para a lista abaixo e as ❗ "
+                              "ficam aqui para corrigir. Nada é lançado no SIGEF ainda - isso só "
+                              "acontece em \"▶ Começar lançamentos\".")
+        botao_abrir_xlsx = ttk.Button(
+            botoes_formulario, text="📂  Abrir arquivo .xlsx", command=self._importar_xlsx_manual,
+        )
+        botao_abrir_xlsx.pack(side="left", padx=(10, 0))
+        Dica(botao_abrir_xlsx, "Traz as linhas da 1ª aba de um arquivo do Excel. Com a linha de títulos "
+                               "(CPF, Empenho, Valor...), as colunas vão para o lugar certo sozinhas.")
+        botao_tirar_linhas = ttk.Button(
+            botoes_formulario, text="🗑  Apagar linhas marcadas", command=self._apagar_linhas_tabela_manual,
+        )
+        botao_tirar_linhas.pack(side="left", padx=(10, 0))
+        Dica(botao_tirar_linhas, "Apaga da tabela as linhas marcadas (Ctrl ou Shift + clique marca várias).")
         ttk.Button(
-            botoes_formulario, text="🧹  Limpar campos", command=self._limpar_formulario_manual,
+            botoes_formulario, text="🧹  Limpar tabela", command=self._limpar_formulario_manual,
         ).pack(side="left", padx=(10, 0))
 
         # ---- ③ Lista de pessoas para lançar ----
-        frame_lista = Cartao(conteudo, text="③  Lista de pessoas para lançar", padding=14)
+        frame_lista = Cartao(conteudo, text="③  Lista pronta para lançar", padding=14)
         frame_lista.pack(fill="x", pady=(0, 22))
         self.rotulo_lista_manual = ttk.Label(frame_lista, text="", style="Dica.TLabel")
         self.rotulo_lista_manual.pack(anchor="w", pady=(0, 8))
@@ -2167,8 +2623,13 @@ class AplicativoAmigo:
         Dica(self.botao_limpar_resultados_manual, "Tira os resultados da tela. Como eles não ficam salvos, "
                                                   "copie antes!")
 
+        # ---- ⑥ e ⑦: ferramentas de vez em quando, recolhidas ----
+        ferramentas = _secao_recolhivel(
+            conteudo, "🧰  Outras ferramentas: cancelar uma NL ou apagar uma CE que já existe no SIGEF",
+        )
+
         # ---- ⑥ Cancelar uma NL ----
-        frame_cancelar = Cartao(conteudo, text="⑥  Cancelar uma NL", padding=14)
+        frame_cancelar = Cartao(ferramentas, text="⑥  Cancelar uma NL", padding=14)
         frame_cancelar.pack(fill="x", pady=(0, 22))
         ttk.Label(
             frame_cancelar,
@@ -2228,7 +2689,7 @@ class AplicativoAmigo:
         ])
 
         # ---- ⑦ Apagar uma CE ----
-        frame_apagar_ce = Cartao(conteudo, text="⑦  Apagar uma CE", padding=14)
+        frame_apagar_ce = Cartao(ferramentas, text="⑦  Apagar uma CE", padding=14)
         frame_apagar_ce.pack(fill="x", pady=(0, 22))
         ttk.Label(
             frame_apagar_ce,
@@ -2275,6 +2736,14 @@ class AplicativoAmigo:
             ("numero", "Nº", 50), ("ce", "CE", 200), ("situacao", "Situação", 560),
         ])
 
+        # Clicar num passo da trilha leva ao cartão dele (e o teclado vai junto).
+        self.cartoes_passos_manual = [
+            (frame_parametros, self.entradas_parametros_manual["data"]),
+            (frame_formulario, self.tabela_entrada_manual.arvore),
+            (frame_lista, self.tabela_pendentes_manual),
+            (frame_execucao, self.botao_comecar_manual),
+            (frame_resultados, self.tabela_resultados_manual),
+        ]
         self._atualizar_lista_manual()
 
     def _criar_tabela_manual(self, pai, colunas_tabela) -> ttk.Treeview:
@@ -2334,11 +2803,11 @@ class AplicativoAmigo:
         selecao = self.tabela_resultados_manual.selection()
         item = self.itens_manual_resultados.get(int(selecao[0])) if selecao else None
         if item is None:
-            messagebox.showinfo("Amigo", "Clique primeiro numa pessoa da tabela \"⑤ Resultados\".")
+            messagebox.showinfo(NOME_APP, "Clique primeiro numa pessoa da tabela \"⑤ Resultados\".")
             return
         if not item.get("ce") or not item.get("nl") or execucao.eh_simulado(item["ce"]) or execucao.eh_simulado(item["nl"]):
             messagebox.showinfo(
-                "Amigo", "Esta pessoa ainda não tem uma CE e uma NL de verdade - não há NL para cancelar."
+                NOME_APP, "Esta pessoa ainda não tem uma CE e uma NL de verdade - não há NL para cancelar."
             )
             return
         self.vars_cancelamento["ce"].set(item["ce"])
@@ -2347,7 +2816,7 @@ class AplicativoAmigo:
 
     def _cancelar_nl_manual(self):
         if self.automacao_em_andamento:
-            messagebox.showinfo("Amigo", "Espere a automação que já está rodando terminar.")
+            messagebox.showinfo(NOME_APP, "Espere a automação que já está rodando terminar.")
             return
         textos = {campo: var.get() for campo, var in self.vars_cancelamento.items()}
         item, erros = montar_item_cancelamento(textos)
@@ -2357,14 +2826,14 @@ class AplicativoAmigo:
                 for campo, _t, _d in CAMPOS_TELA_CANCELAMENTO if campo in erros
             ]
             messagebox.showwarning(
-                "Amigo", "Ainda tem campo para corrigir (aparece com ❗ embaixo dele):\n\n" + "\n".join(linhas),
+                NOME_APP, "Ainda tem campo para corrigir (aparece com ❗ embaixo dele):\n\n" + "\n".join(linhas),
             )
             primeiro = next(campo for campo, _t, _d in CAMPOS_TELA_CANCELAMENTO if campo in erros)
             self.entradas_cancelamento[primeiro].focus_set()
             return
         motivo, observacao, erros_motivo = self._valores_bloco_cancelar_nl(self.bloco_cancelar_nl_manual)
         if erros_motivo:
-            messagebox.showwarning("Amigo", "Corrija antes de cancelar:\n\n" + "\n".join(erros_motivo))
+            messagebox.showwarning(NOME_APP, "Corrija antes de cancelar:\n\n" + "\n".join(erros_motivo))
             return
 
         simulacao = self.var_simulacao.get()
@@ -2375,27 +2844,24 @@ class AplicativoAmigo:
             )
         else:
             abertura = "Vai CANCELAR DE VERDADE a NL abaixo no SIGEF (ambiente de produção).\n\n"
-        if not messagebox.askyesno(
-            "Amigo",
-            abertura +
-            f"CE: {item['exibicao']['ce']}\nNL: {item['exibicao']['nl']}\nValor: {item['exibicao']['valor']}\n"
-            f"Motivo: {cancelar_nl_cfg.rotulo_motivo(motivo, 80)}\n\n"
-            "O navegador do SIGEF precisa estar aberto e com o login feito. Não mexa nele enquanto o "
-            "programa trabalha.\n\nContinuar?",
-            icon="question" if simulacao else "warning",
+        parametros = {
+            "mes_referencia": self.vars_parametros_manual["mes_referencia"].get().strip(),
+            "processo": self.vars_parametros_manual["processo"].get().strip(),
+        }
+        config_cancelamento = config_para_cancelamento(self.config, parametros, motivo, observacao)
+        campos, textos = conferencia.dados_cancelar_nl_manual(config_cancelamento, item["exibicao"])
+        if not self._conferir_antes_de_rodar(
+            "Cancelar NL (sem planilha)", campos, textos, simulacao=simulacao,
+            aviso=abertura + "O navegador do SIGEF precisa estar aberto e com o login feito. Não mexa "
+                             "nele enquanto o programa trabalha.",
         ):
+            log_info("Cancelar NL (sem planilha) não iniciado: você escolheu corrigir.")
             return
 
         self.contador_cancelamento_manual += 1
         numero = self.contador_cancelamento_manual
         item["situacao"] = "andamento"
         self._desenhar_cancelamento_manual(numero, item)
-
-        parametros = {
-            "mes_referencia": self.vars_parametros_manual["mes_referencia"].get().strip(),
-            "processo": self.vars_parametros_manual["processo"].get().strip(),
-        }
-        config_cancelamento = config_para_cancelamento(self.config, parametros, motivo, observacao)
 
         execucao.iniciar_execucao(simulacao=simulacao)
         self.automacao_em_andamento = True
@@ -2438,7 +2904,7 @@ class AplicativoAmigo:
         else:
             texto, estilo = f"❗  A NL NÃO foi cancelada. Motivo: {item['motivo']}", "Erro.TLabel"
         _configurar(self.rotulo_andamento_cancelamento, text=texto, style=estilo)
-        messagebox.showinfo("Amigo", texto + ("" if simulacao else "\n\nAnote: este resultado não fica salvo."))
+        messagebox.showinfo(NOME_APP, texto + ("" if simulacao else "\n\nAnote: este resultado não fica salvo."))
 
     def _desenhar_cancelamento_manual(self, numero, item):
         situacao = item.get("situacao")
@@ -2482,22 +2948,22 @@ class AplicativoAmigo:
         selecao = self.tabela_resultados_manual.selection()
         item = self.itens_manual_resultados.get(int(selecao[0])) if selecao else None
         if item is None:
-            messagebox.showinfo("Amigo", "Clique primeiro numa pessoa da tabela \"⑤ Resultados\".")
+            messagebox.showinfo(NOME_APP, "Clique primeiro numa pessoa da tabela \"⑤ Resultados\".")
             return
         if not item.get("ce") or execucao.eh_simulado(item["ce"]):
-            messagebox.showinfo("Amigo", "Esta pessoa ainda não tem uma CE de verdade - não há CE para apagar.")
+            messagebox.showinfo(NOME_APP, "Esta pessoa ainda não tem uma CE de verdade - não há CE para apagar.")
             return
         self.vars_apagar_ce["ce"].set(item["ce"])
 
     def _apagar_ce_manual(self):
         if self.automacao_em_andamento:
-            messagebox.showinfo("Amigo", "Espere a automação que já está rodando terminar.")
+            messagebox.showinfo(NOME_APP, "Espere a automação que já está rodando terminar.")
             return
         textos = {"ce": self.vars_apagar_ce["ce"].get()}
         item, erros = montar_item_cancelamento_ce(textos)
         if erros:
             messagebox.showwarning(
-                "Amigo", "Corrija antes de apagar (aparece com ❗ embaixo do campo):\n\n- 📄  CE a apagar: " + erros["ce"],
+                NOME_APP, "Corrija antes de apagar (aparece com ❗ embaixo do campo):\n\n- 📄  CE a apagar: " + erros["ce"],
             )
             self.entradas_apagar_ce["ce"].focus_set()
             return
@@ -2510,13 +2976,14 @@ class AplicativoAmigo:
             )
         else:
             abertura = "Vai APAGAR DE VERDADE a CE abaixo no SIGEF (ambiente de produção).\n\n"
-        if not messagebox.askyesno(
-            "Amigo",
-            abertura + f"CE: {item['exibicao']['ce']}\n\n"
-            "O navegador do SIGEF precisa estar aberto e com o login feito. Não mexa nele enquanto o "
-            "programa trabalha.\n\nContinuar?",
-            icon="question" if simulacao else "warning",
+        if not self._conferir_antes_de_rodar(
+            "Apagar CE (sem planilha)", [("📄  CE a apagar", item["exibicao"]["ce"])], [],
+            simulacao=simulacao,
+            aviso=abertura + "O navegador do SIGEF precisa estar aberto e com o login feito. Não mexa "
+                             "nele enquanto o programa trabalha.",
         ):
+            log_info("Apagar CE (sem planilha) não iniciado: você escolheu corrigir.")
+            self.entradas_apagar_ce["ce"].focus_set()
             return
 
         self.contador_apagar_ce_manual += 1
@@ -2571,7 +3038,7 @@ class AplicativoAmigo:
         else:
             texto, estilo = f"❗  A CE NÃO foi apagada. Motivo: {item['motivo']}", "Erro.TLabel"
         _configurar(self.rotulo_andamento_apagar_ce, text=texto, style=estilo)
-        messagebox.showinfo("Amigo", texto + ("" if simulacao else "\n\nAnote: este resultado não fica salvo."))
+        messagebox.showinfo(NOME_APP, texto + ("" if simulacao else "\n\nAnote: este resultado não fica salvo."))
 
     def _desenhar_apagar_ce_manual(self, numero, item):
         situacao = item.get("situacao")
@@ -2620,17 +3087,21 @@ class AplicativoAmigo:
                 _mostrar_retorno_campo(rotulo, "aviso", f"{exibicao}. {aviso}")
             else:
                 _mostrar_retorno_campo(rotulo, "ok", f"Certo: {exibicao}")
+        if hasattr(self, "botoes_pp_manual"):
+            self._escolher_pp_manual(self.var_pp_ordem_manual.get())  # o processo entra na justificativa
 
     def _parametros_manuais_da_tela(self, mostrar_erros: bool = True):
         """Padroniza os 3 parâmetros digitados. Devolve o dicionário pronto
         ou None (mostrando o que corrigir)."""
         textos = {chave: var.get() for chave, var in self.vars_parametros_manual.items()}
+        textos[CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL] = self.var_pp_ordem_manual.get()
+        textos[CHAVE_OB_UNITARIA_MANUAL] = self.var_ob_unitaria_manual.get()
         valores_observacoes, erros_observacoes = self._valores_observacoes(self.observacoes_manual)
         textos.update(valores_observacoes)
         parametros, erros = montar_parametros_manuais(textos)
         if erros_observacoes and mostrar_erros:
             messagebox.showwarning(
-                "Amigo", "Confira os textos de observação:\n\n" + "\n".join(erros_observacoes),
+                NOME_APP, "Confira os textos de observação:\n\n" + "\n".join(erros_observacoes),
             )
             return None
         if erros and mostrar_erros:
@@ -2639,7 +3110,7 @@ class AplicativoAmigo:
                 for chave, _t, _d in CAMPOS_PARAMETROS_MANUAL if chave in erros
             ]
             messagebox.showwarning(
-                "Amigo",
+                NOME_APP,
                 "Confira os \"Parâmetros deste lançamento\" (o que está com ❗):\n\n" + "\n".join(linhas),
             )
             primeiro = next(chave for chave, _t, _d in CAMPOS_PARAMETROS_MANUAL if chave in erros)
@@ -2663,7 +3134,7 @@ class AplicativoAmigo:
 
     def _copiar_parametros_da_planilha_manual(self):
         if not messagebox.askyesno(
-            "Amigo",
+            NOME_APP,
             "Trocar a Data, o Processo, o Mês referência e os textos de observação deste quadro "
             "pelos que estão na tela \"⚙ Parâmetros\"?\n\n(Depois, se quiser guardar, clique em \"💾 Salvar parâmetros\".)",
         ):
@@ -2676,33 +3147,201 @@ class AplicativoAmigo:
             controle["modo"].set("proprio" if personalizado else "padrao")
             controle["texto"].set(personalizado or TEXTO_PADRAO_OBSERVACAO[tipo])
 
-    def _conferir_campo_manual(self, campo: str):
-        """Mostra, ao lado do campo, como o dado vai ser usado (verde) ou o
-        que precisa corrigir (vermelho) - a cada tecla digitada."""
-        rotulo, dica = self.retornos_manual[campo]
-        texto = self.vars_manual[campo].get()
-        if not texto.strip():
-            _mostrar_retorno_campo(rotulo, "dica", dica)
+    # ---- trilha de passos (topo da aba) ----
+    def _montar_trilha_manual(self, pai):
+        """Os 5 passos lado a lado, cada um com o andamento escrito embaixo, e
+        a frase "Próximo passo" dizendo o que fazer agora."""
+        cartao = Cartao(pai, text="🧭  Onde você está", padding=14)
+        cartao.pack(fill="x", pady=(0, 22))
+        self.rotulo_proximo_passo_manual = ttk.Label(
+            cartao, text="", style="Cartao.ProximoPasso.TLabel", wraplength=980, justify="left",
+        )
+        self.rotulo_proximo_passo_manual.pack(anchor="w", pady=(0, 14))
+        linha = ttk.Frame(cartao)
+        linha.pack(fill="x")
+        self.botoes_passos_manual = []
+        for indice in range(len(PASSOS_MANUAL)):
+            botao = ttk.Button(linha, style="Passo.TButton", command=lambda i=indice: self._ir_para_passo_manual(i))
+            botao.grid(row=0, column=indice, sticky="nsew", padx=(0 if indice == 0 else 10, 0))
+            linha.columnconfigure(indice, weight=1, uniform="passos")
+            self.botoes_passos_manual.append(botao)
+            Dica(botao, "Clique para ir até este passo.")
+
+    def _ir_para_passo_manual(self, indice: int):
+        cartao, alvo = self.cartoes_passos_manual[indice]
+        conteudo = cartao.master
+        canvas = conteudo.master  # a área com rolagem (ver _criar_area_rolavel)
+        self.root.update_idletasks()
+        canvas.yview_moveto(max(0, cartao.winfo_y() - px(12)) / max(1, conteudo.winfo_height()))
+        try:
+            alvo.focus_set()
+        except tk.TclError:
+            pass
+
+    def _agendar_passos_manual(self):
+        """Atualiza a trilha quando a tela ficar livre (1 vez, mesmo se muita
+        coisa mudar junto - ex: colar 200 linhas)."""
+        if getattr(self, "_passos_manual_agendado", False) or not hasattr(self, "botoes_passos_manual"):
+            return
+        self._passos_manual_agendado = True
+        self.root.after_idle(self._atualizar_passos_manual)
+
+    def _atualizar_passos_manual(self):
+        self._passos_manual_agendado = False
+        if not hasattr(self, "cartoes_passos_manual"):
+            return
+        textos = {chave: var.get() for chave, var in self.vars_parametros_manual.items()}
+        _parametros, erros = montar_parametros_manuais(textos)
+        faltam = [TITULOS_PARAMETROS_MANUAL[c].split("  ", 1)[-1] for c, _t, _d in CAMPOS_PARAMETROS_MANUAL if c in erros]
+        erros_oc = self._erros_pp_ordem_manual()
+        linhas_tabela, linhas_erro = self.tabela_entrada_manual.contar()
+        prontas = len(self.itens_manual_pendentes)
+        resultados = list(self.itens_manual_resultados.values())
+        concluidas = sum(1 for item in resultados if item.get("situacao") == "concluido")
+        pararam = sum(1 for item in resultados if item.get("situacao") == "parou")
+        rodando = self._manual_rodando
+
+        if faltam:
+            passo1 = (False, f"Falta: {faltam[0]}" if len(faltam) == 1 else f"Faltam {len(faltam)} campos")
+        elif erros_oc:
+            passo1 = (False, "❗ Ajustar a PP Ordem Cron.")
+        else:
+            passo1 = (True, "✅ Pronto")
+        if linhas_tabela:
+            passo2 = (False, f"{linhas_tabela} linha(s)" + (f" • {linhas_erro} com ❗" if linhas_erro else " ✅"))
+        else:
+            passo2 = (bool(prontas or resultados), "✅ Tudo na lista" if prontas or resultados else "Digite ou cole")
+        passo3 = (bool(prontas or resultados), f"{prontas} pessoa(s)" if prontas else ("✅ Enviada" if resultados else "Vazia"))
+        if rodando:
+            passo4 = (False, "⏳ Lançando...")
+        else:
+            passo4 = (bool(resultados), "Pode começar" if prontas else ("✅ Feito" if resultados else "Aguardando"))
+        if resultados:
+            passo5 = (not pararam and not rodando, f"✅ {concluidas}" + (f"   ❗ {pararam}" if pararam else ""))
+        else:
+            passo5 = (False, "Nada ainda")
+        passos = [passo1, passo2, passo3, passo4, passo5]
+
+        if rodando:
+            agora, frase = 3, "⏳  Lançando no SIGEF... aguarde e não mexa no navegador. Acompanhe no quadro ⑤."
+        elif faltam:
+            agora, frase = 0, f"👉  Próximo passo: preencha {', '.join(faltam)} no quadro ① Preparar."
+        elif erros_oc:
+            agora, frase = 0, ("👉  Próximo passo: a PP Ordem Cronológica precisa do motivo e da justificativa - "
+                               "clique em \"⚙ Ajustar\" no quadro ①.")
+        elif linhas_tabela:
+            agora = 1
+            frase = ("👉  Próximo passo: corrija as linhas com ❗ na tabela do quadro ②."
+                     if linhas_erro == linhas_tabela else
+                     "👉  Próximo passo: clique em \"➕ Adicionar à lista\" no quadro ②.")
+        elif prontas:
+            agora, frase = 3, "👉  Tudo pronto! Clique em \"▶ Começar lançamentos\" no quadro ④."
+        elif resultados:
+            agora = 4
+            frase = ("❗  Algumas pessoas pararam: veja o motivo no quadro ⑤ e use \"🔁 Tentar de novo\"."
+                     if pararam else
+                     "✅  Lançamentos terminados! Copie os resultados no quadro ⑤ antes de fechar o programa.")
+        else:
+            agora, frase = 1, "👉  Próximo passo: digite os dados das pessoas no quadro ② (ou copie do Excel e cole com Ctrl+V)."
+
+        self.rotulo_proximo_passo_manual.config(text=frase)
+        for indice, (botao, (feito, situacao)) in enumerate(zip(self.botoes_passos_manual, passos)):
+            icone, nome = PASSOS_MANUAL[indice]
+            botao.config(text=f"{NUMEROS_CIRCULADOS[indice]} {icone} {nome}\n{situacao}")
+            botao.configure(style="PassoAgora.TButton" if indice == agora
+                            else "PassoFeito.TButton" if feito else "Passo.TButton")
+
+    # ---- escolha da PP ----
+    def _erros_pp_ordem_manual(self) -> list:
+        """O que falta na tela Parâmetros para a PP Ordem Cronológica ([] = nada,
+        ou a PP escolhida é a normal)."""
+        if self.var_pp_ordem_manual.get() != "sim":
+            return []
+        return ordem_cron.validar_parametros(self._config_previa_manual())
+
+    def _config_previa_manual(self) -> dict:
+        """A configuração como ela vai ficar no lançamento (com o processo e a
+        data desta tela) - para a prévia da justificativa bater com o SIGEF."""
+        textos = {chave: var.get().strip() for chave, var in self.vars_parametros_manual.items()}
+        return config_para_lancamento_manual(self.config, {c: t for c, t in textos.items() if t})
+
+    def _escolher_pp_manual(self, valor: str):
+        self.var_pp_ordem_manual.set(valor)
+        for opcao, nome, explica in OPCOES_PP_MANUAL:
+            marcada = opcao == valor
+            self.botoes_pp_manual[opcao].config(
+                text=f"{'◉' if marcada else '○'}  {nome}\n{explica}",
+                style="OpcaoMarcada.TButton" if marcada else "Opcao.TButton",
+            )
+        if valor != "sim":
+            _mostrar_retorno_campo(self.rotulo_pp_manual, "dica",
+                                   "O programa faz a PP como sempre, pelo caminho \"Não obedece ordem cronológica\".")
+            self.botao_ajustar_oc_manual.pack_forget()
+        else:
+            erros = self._erros_pp_ordem_manual()
+            if erros:
+                _mostrar_retorno_campo(self.rotulo_pp_manual, "erro",
+                                       "Falta na tela ⚙ Parâmetros: " + " • ".join(erros))
+            else:
+                config = self._config_previa_manual()
+                motivo = ordem_cron.rotulo_motivo(ordem_cron.normalizar_motivo(config.get(ordem_cron.CHAVE_MOTIVO)), 70)
+                _mostrar_retorno_campo(self.rotulo_pp_manual, "ok",
+                                       f"Motivo: {motivo}  •  Justificativa: {ordem_cron.montar_justificativa(config)}")
+            self.botao_ajustar_oc_manual.pack(anchor="w", pady=(4, 0))
+        self._agendar_passos_manual()
+
+    def _escolher_ob_manual(self, valor: str):
+        self.var_ob_unitaria_manual.set(valor)
+        for opcao, nome, explica in OPCOES_OB_MANUAL:
+            marcada = opcao == valor
+            self.botoes_ob_manual[opcao].config(
+                text=f"{'◉' if marcada else '○'}  {nome}\n{explica}",
+                style="OpcaoMarcada.TButton" if marcada else "Opcao.TButton",
+            )
+
+    def _conferir_linha_manual(self, textos: dict) -> str:
+        """Coluna Conferência da tabela ②: "" (linha vazia), ✅ ou ❗ o 1º erro."""
+        self._agendar_passos_manual()
+        if not any(texto.strip() for texto in textos.values()):
+            return ""
+        item, erros = montar_item(textos)
+        if erros:
+            campo = next(c for c, _t, _l in COLUNAS_TABELA_MANUAL if c in erros)
+            outros = f"  (+{len(erros) - 1} campo(s))" if len(erros) > 1 else ""
+            return f"❗ {TITULOS_CAMPOS_MANUAL[campo]}: {erros[campo]}{outros}"
+        return f"✅ Pronta - {item['exibicao']['valor']}"
+
+    def _importar_xlsx_manual(self):
+        caminho = filedialog.askopenfilename(
+            title="Escolha o arquivo do Excel",
+            filetypes=[("Planilha do Excel", "*.xlsx *.xlsm"), ("Todos os arquivos", "*.*")],
+        )
+        if not caminho:
             return
         try:
-            _valor, exibicao = padronizar_campo(campo, texto)
-            _mostrar_retorno_campo(rotulo, "ok", f"Certo: {exibicao}")
+            linhas = linhas_de_xlsx(caminho)
         except ValueError as erro:
-            _mostrar_retorno_campo(rotulo, "erro", str(erro))
+            messagebox.showerror(NOME_APP, f"{erro}\n\nSe o arquivo for .xls (antigo), abra no Excel e "
+                                          "salve como .xlsx - ou copie as células e cole na tabela.")
+            return
+        quantidade = self.tabela_entrada_manual.inserir_linhas(linhas, a_partir_da_celula=False)
+        log_info(f"Sem planilha: {quantidade} linha(s) trazidas de {os.path.basename(caminho)}.")
+        if not quantidade:
+            messagebox.showinfo(NOME_APP, "O arquivo não tem linhas com dados na 1ª aba.")
 
-    def _proximo_campo_manual(self, indice: int):
-        if indice + 1 < len(CAMPOS_TELA_MANUAL):
-            self.entradas_manual[CAMPOS_TELA_MANUAL[indice + 1][0]].focus_set()
-        else:
-            self._adicionar_item_manual()
+    def _apagar_linhas_tabela_manual(self):
+        if not self.tabela_entrada_manual.remover_selecionadas():
+            messagebox.showinfo(NOME_APP, "Primeiro clique na linha da tabela que quer apagar.")
 
     def _limpar_formulario_manual(self):
-        for var in self.vars_manual.values():
-            var.set("")
-        self.entradas_manual["cpf"].focus_set()
+        if self._formulario_manual_tem_texto() and not messagebox.askyesno(
+            NOME_APP, "Apagar tudo o que está na tabela ② (o que ainda não foi para a lista)?"
+        ):
+            return
+        self.tabela_entrada_manual.limpar()
 
     def _formulario_manual_tem_texto(self) -> bool:
-        return any(var.get().strip() for var in self.vars_manual.values())
+        return self.tabela_entrada_manual.tem_texto()
 
     # ---- lista de pessoas ----
     @staticmethod
@@ -2719,45 +3358,57 @@ class AplicativoAmigo:
         return list(self.itens_manual_pendentes) + list(self.itens_manual_resultados.items())
 
     def _adicionar_item_manual(self):
-        textos = {campo: var.get() for campo, var in self.vars_manual.items()}
-        item, erros = montar_item(textos)
-        if erros:
-            linhas = [
-                f"- {TITULOS_CAMPOS_MANUAL[campo]}: {erros[campo]}"
-                for campo, _titulo, _dica in CAMPOS_TELA_MANUAL if campo in erros
-            ]
-            messagebox.showwarning(
-                "Amigo",
-                "Ainda tem campo para corrigir (aparece com ❗ embaixo dele):\n\n" + "\n".join(linhas),
-            )
-            primeiro = next(campo for campo, _t, _d in CAMPOS_TELA_MANUAL if campo in erros)
-            self.entradas_manual[primeiro].focus_set()
+        """Linhas ✅ da tabela ② vão para a lista ③; as ❗ ficam na tabela."""
+        tabela = self.tabela_entrada_manual
+        linhas = tabela.linhas()
+        if not linhas:
+            messagebox.showinfo(NOME_APP, "A tabela está vazia. Digite ou cole (Ctrl+V) os dados das pessoas.")
             return
+        prontos, com_erro = [], 0
+        for iid, textos in linhas:
+            item, erros = montar_item(textos)
+            if erros:
+                com_erro += 1
+            else:
+                prontos.append((iid, item))
 
-        repetido = next(
-            (
-                numero for numero, outro in self._todos_itens_manual()
-                if outro.get("situacao") != "simulado"  # simulação não gerou nada: não conta como repetido
-                and (outro["cpf"], outro["ne"], outro["valor"]) == (item["cpf"], item["ne"], item["valor"])
-            ),
-            None,
-        )
-        if repetido is not None and not messagebox.askyesno(
-            "Amigo",
-            f"A pessoa nº {repetido} já tem esse mesmo CPF, Nota de Empenho e valor.\n\n"
-            "Adicionar de novo mesmo assim? (isso vai gerar documentos em dobro no SIGEF)",
+        # Repetido = mesmo CPF, NE e valor de alguém da lista ou de outra linha.
+        chave = lambda item: (item["cpf"], item["ne"], item["valor"])
+        vistos = {
+            chave(outro) for _numero, outro in self._todos_itens_manual()
+            if outro.get("situacao") != "simulado"  # simulação não gerou nada: não conta como repetido
+        }
+        repetidos = 0
+        for _iid, item in prontos:
+            repetidos += chave(item) in vistos
+            vistos.add(chave(item))
+        if repetidos and not messagebox.askyesno(
+            NOME_APP,
+            f"{repetidos} linha(s) têm o mesmo CPF, Nota de Empenho e valor de alguém que já está na "
+            "lista (ou de outra linha da tabela).\n\n"
+            "Adicionar mesmo assim? (isso vai gerar documentos em dobro no SIGEF)",
             icon="warning",
         ):
             return
 
-        self.contador_manual += 1
-        self.itens_manual_pendentes.append((self.contador_manual, item))
-        log_info(
-            f"Pessoa {self.contador_manual} adicionada à lista do Lançamento Manual "
-            f"(CPF {item['exibicao']['cpf']}, valor {item['exibicao']['valor']})."
-        )
+        for _iid, item in prontos:
+            self.contador_manual += 1
+            self.itens_manual_pendentes.append((self.contador_manual, item))
+        tabela.remover([iid for iid, _item in prontos])
+        if prontos:
+            log_info(f"Sem planilha: {len(prontos)} pessoa(s) adicionada(s) à lista.")
         self._atualizar_lista_manual()
-        self._limpar_formulario_manual()
+
+        if com_erro:
+            messagebox.showwarning(
+                NOME_APP,
+                (f"{len(prontos)} pessoa(s) foram para a lista.\n\n" if prontos else "")
+                + f"{com_erro} linha(s) ficaram na tabela com ❗ na coluna Conferência. "
+                  "Corrija e clique em \"➕ Adicionar à lista\" de novo.",
+            )
+            primeira = tabela.primeira_com_erro()
+            if primeira:
+                tabela.selecionar(primeira)
 
     def _atualizar_lista_manual(self):
         tabela = self.tabela_pendentes_manual
@@ -2783,7 +3434,7 @@ class AplicativoAmigo:
     def _pendente_marcado_manual(self):
         selecao = self.tabela_pendentes_manual.selection()
         if not selecao:
-            messagebox.showinfo("Amigo", "Primeiro clique na linha da pessoa, na tabela da lista.")
+            messagebox.showinfo(NOME_APP, "Primeiro clique na linha da pessoa, na tabela da lista.")
             return None
         numero = int(selecao[0])
         return next(((n, item) for n, item in self.itens_manual_pendentes if n == numero), None)
@@ -2795,23 +3446,18 @@ class AplicativoAmigo:
         numero, item = marcado
         if self._observacao_item_manual(item):
             messagebox.showinfo(
-                "Amigo",
+                NOME_APP,
                 f"A pessoa nº {numero} já tem documento gerado no SIGEF "
                 f"({self._observacao_item_manual(item)}).\n\n"
                 "Para não gerar documentos errados ou em dobro, os dados dela não podem ser "
                 "mudados aqui - só dá para tirar a pessoa da lista.",
             )
             return
-        if self._formulario_manual_tem_texto() and not messagebox.askyesno(
-            "Amigo", "O que está digitado no formulário agora vai ser trocado pelos dados dessa pessoa. Continuar?"
-        ):
-            return
         self.itens_manual_pendentes = [(n, i) for n, i in self.itens_manual_pendentes if n != numero]
-        for campo, var in self.vars_manual.items():
-            var.set(item["exibicao"][campo])
+        tabela = self.tabela_entrada_manual
+        tabela.selecionar(tabela.adicionar_linha(item["exibicao"]), 0)
         self._atualizar_lista_manual()
-        self.entradas_manual["cpf"].focus_set()
-        log_info(f"Pessoa {numero} voltou para o formulário para ser corrigida.")
+        log_info(f"Pessoa {numero} voltou para a tabela ② para ser corrigida.")
 
     def _remover_item_manual(self):
         marcado = self._pendente_marcado_manual()
@@ -2819,7 +3465,7 @@ class AplicativoAmigo:
             return
         numero, item = marcado
         if not messagebox.askyesno(
-            "Amigo", f"Tirar da lista a pessoa nº {numero} (CPF {item['exibicao']['cpf']})?"
+            NOME_APP, f"Tirar da lista a pessoa nº {numero} (CPF {item['exibicao']['cpf']})?"
         ):
             return
         self.itens_manual_pendentes = [(n, i) for n, i in self.itens_manual_pendentes if n != numero]
@@ -2828,7 +3474,7 @@ class AplicativoAmigo:
     def _esvaziar_lista_manual(self):
         if not self.itens_manual_pendentes:
             return
-        if not messagebox.askyesno("Amigo", "Tirar TODAS as pessoas da lista?"):
+        if not messagebox.askyesno(NOME_APP, "Tirar TODAS as pessoas da lista?"):
             return
         self.itens_manual_pendentes = []
         self._atualizar_lista_manual()
@@ -2860,23 +3506,34 @@ class AplicativoAmigo:
             self.botao_usar_pessoa_apagar_ce.config(state=estado(tem_resultados and not rodando_aqui))
         self.botao_repetir_manual.config(state=estado(tem_resultados and not rodando_aqui))
         self.botao_limpar_resultados_manual.config(state=estado(tem_resultados and not rodando_aqui))
+        self._agendar_passos_manual()
 
     # ---- execução ----
     def _comecar_lancamentos_manual(self):
         if self.automacao_em_andamento:
-            messagebox.showinfo("Amigo", "Espere a automação que já está rodando terminar.")
+            messagebox.showinfo(NOME_APP, "Espere a automação que já está rodando terminar.")
             return
         if not self.itens_manual_pendentes:
             messagebox.showinfo(
-                "Amigo", "A lista está vazia. Preencha os dados e clique em \"Adicionar à lista\" primeiro."
+                NOME_APP, "A lista está vazia. Preencha os dados e clique em \"Adicionar à lista\" primeiro."
             )
             return
         parametros = self._parametros_manuais_da_tela()
         if parametros is None:
             return
+        erros_oc = self._erros_pp_ordem_manual()
+        if erros_oc:
+            if messagebox.askyesno(
+                NOME_APP,
+                "Você escolheu a PP Ordem Cronológica, mas falta na tela ⚙ Parâmetros:\n\n"
+                + "\n".join(f"- {erro}" for erro in erros_oc)
+                + "\n\nAbrir a tela Parâmetros agora?",
+            ):
+                self._ir_para_pagina("parametros")
+            return
         if self._formulario_manual_tem_texto() and not messagebox.askyesno(
-            "Amigo",
-            "Tem dados digitados no formulário que NÃO foram adicionados à lista - eles NÃO "
+            NOME_APP,
+            "Tem dados na tabela ② que NÃO foram adicionados à lista - eles NÃO "
             "vão ser lançados.\n\nComeçar mesmo assim, só com quem já está na lista?",
         ):
             return
@@ -2896,16 +3553,16 @@ class AplicativoAmigo:
                 "Para cada pessoa, nesta ordem: CE, depois NL, depois PP e por último OB - "
                 "uma pessoa de cada vez.\n\n"
             )
-        if not messagebox.askyesno(
-            "Amigo",
-            abertura +
-            f"Data: {padronizar_parametro_manual('data', parametros['data'])[1]}\n"
-            f"Processo: {parametros['processo']}\n"
-            f"Mês referência: {parametros['mes_referencia']}\n"
-            f"{aviso_mes_referencia(parametros['data'], parametros['mes_referencia'])}\n\n"
-            "O navegador do SIGEF precisa estar aberto e com o login feito. Não mexa nele "
-            "enquanto o programa trabalha.\n\nComeçar agora?",
+        config_conferencia = config_para_lancamento_manual(self.config, parametros)
+        campos, textos = conferencia.dados_lancamento_manual(config_conferencia)
+        campos = [("👥  Pessoas na lista", str(quantidade))] + campos
+        if not self._conferir_antes_de_rodar(
+            "Lançamentos sem planilha (CE → NL → PP → OB)", campos, textos, simulacao=simulacao,
+            aviso=abertura + "O navegador do SIGEF precisa estar aberto e com o login feito. Não mexa "
+                             "nele enquanto o programa trabalha.",
+            avisos_extras=[aviso_mes_referencia(parametros["data"], parametros["mes_referencia"])],
         ):
+            log_info("Lançamentos sem planilha não iniciados: você escolheu corrigir.")
             return
 
         fila = list(self.itens_manual_pendentes)
@@ -2936,7 +3593,9 @@ class AplicativoAmigo:
         config_lancamento = config_para_lancamento_manual(self.config, parametros)
         log_info(
             f"Parâmetros do Lançamento Manual: Data {parametros['data']} | Processo "
-            f"{parametros['processo']} | Mês referência {parametros['mes_referencia']}."
+            f"{parametros['processo']} | Mês referência {parametros['mes_referencia']} | "
+            f"{'PP Ordem Cronológica' if parametros.get(CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL) == 'sim' else 'PP normal'} | "
+            f"{'OB unitária' if parametros.get(CHAVE_OB_UNITARIA_MANUAL) == 'sim' else 'OB em lote'}."
         )
         threading.Thread(
             target=self._rodar_lancamentos_manual, args=(fila, config_lancamento), daemon=True
@@ -3048,7 +3707,7 @@ class AplicativoAmigo:
             "LEMBRE: os números NÃO ficam salvos. Anote ou clique em \"Copiar resultados\" "
             "e cole (Ctrl+V) no Excel, no Word ou no bloco de notas."
         )
-        messagebox.showinfo("Amigo", mensagem)
+        messagebox.showinfo(NOME_APP, mensagem)
 
     # ---- resultados ----
     def _desenhar_resultado_manual(self, numero, item):
@@ -3132,7 +3791,7 @@ class AplicativoAmigo:
         self.root.clipboard_clear()
         self.root.clipboard_append(texto)
         messagebox.showinfo(
-            "Amigo",
+            NOME_APP,
             "Resultados copiados!\n\nAgora é só abrir o Excel, o Word ou o bloco de notas e "
             "colar (aperte Ctrl e V juntos).",
         )
@@ -3140,10 +3799,10 @@ class AplicativoAmigo:
     def _repetir_itens_parados_manual(self):
         parados = [(n, i) for n, i in sorted(self.itens_manual_resultados.items()) if i["situacao"] == "parou"]
         if not parados:
-            messagebox.showinfo("Amigo", "Nenhuma pessoa parou - não há o que tentar de novo.")
+            messagebox.showinfo(NOME_APP, "Nenhuma pessoa parou - não há o que tentar de novo.")
             return
         if not messagebox.askyesno(
-            "Amigo",
+            NOME_APP,
             f"{len(parados)} pessoa(s) vão voltar para a lista. Cada uma continua da etapa em que "
             "parou (o que já foi gerado não é feito de novo).\n\nDepois é só clicar em "
             "\"Começar lançamentos\". Continuar?",
@@ -3162,7 +3821,7 @@ class AplicativoAmigo:
         if not self.itens_manual_resultados:
             return
         if not messagebox.askyesno(
-            "Amigo",
+            NOME_APP,
             "Os números vão sumir da tela e NÃO dá para recuperar (eles não ficam salvos).\n\n"
             "Você já anotou ou copiou os resultados?",
             icon="warning",
@@ -3803,7 +4462,7 @@ class AplicativoAmigo:
         )
         erros.extend(erros_cancelar_nl)
         if erros:
-            messagebox.showwarning("Amigo", "Corrija antes de salvar (o que está com ❗):\n\n" + "\n".join(erros))
+            messagebox.showwarning(NOME_APP, "Corrija antes de salvar (o que está com ❗):\n\n" + "\n".join(erros))
             return
         self.config.update(valores_observacoes)
         self.config[cancelar_nl_cfg.CHAVE_MOTIVO] = motivo_cancelar_nl
@@ -3924,12 +4583,12 @@ class AplicativoAmigo:
     def _salvar_colunas(self):
         propostas = self._colunas_propostas()
         if _detectar_colisoes(propostas):
-            messagebox.showerror("Amigo", "Ainda há colunas duplicadas. Corrija antes de salvar.")
+            messagebox.showerror(NOME_APP, "Ainda há colunas duplicadas. Corrija antes de salvar.")
             return
 
         for chave, letra in propostas.items():
             if not letra:
-                messagebox.showerror("Amigo", "Nenhuma coluna pode ficar vazia.")
+                messagebox.showerror(NOME_APP, "Nenhuma coluna pode ficar vazia.")
                 return
 
         self.config["colunas"] = propostas
@@ -3939,7 +4598,7 @@ class AplicativoAmigo:
 
     def _restaurar_colunas_padrao(self):
         resposta = messagebox.askyesno(
-            "Amigo", "Isso volta TODAS as colunas para o padrão de fábrica. Confirma?"
+            NOME_APP, "Isso volta TODAS as colunas para o padrão de fábrica. Confirma?"
         )
         if not resposta:
             return
@@ -3995,7 +4654,7 @@ class AplicativoAmigo:
 
         # ---- tempo manual estimado (editável) ----
         frame_tempos = Cartao(
-            conteudo, text="✋  Quanto tempo leva fazer 1 item à mão (sem o Amigo)", padding=12,
+            conteudo, text="✋  Quanto tempo leva fazer 1 item à mão (sem o Seduc pag)", padding=12,
         )
         frame_tempos.pack(fill="x", pady=(0, 22))
         tempos_atuais = obter_tempos_manuais(self.config)
@@ -4084,7 +4743,7 @@ class AplicativoAmigo:
                 novos_tempos[categoria] = max(0.0, float(texto)) if texto else 0.0
             except ValueError:
                 messagebox.showerror(
-                    "Amigo",
+                    NOME_APP,
                     f"O tempo manual de '{categoria}' precisa ser um número (ex: 3 ou 3.5).",
                 )
                 return
@@ -4320,6 +4979,158 @@ class AplicativoAmigo:
         _ajustar_cartoes(self.frame_linhas_relatorio)
 
 
+    # ------------------------------------------------------------------
+    # TELA: ACESSIBILIDADE
+    #
+    # Tamanho das letras, alto contraste e contorno de foco do teclado
+    # (amigo/acessibilidade.py). Valem ao abrir o programa de novo - o
+    # botão "Salvar e reabrir" faz isso sozinho quando nada está rodando.
+    # ------------------------------------------------------------------
+    ATALHOS_TECLADO = [
+        ("Ctrl + 1 a 8", "Ir para a tela do menu (1 = Início, 2 = Com planilha, ... na ordem do menu)"),
+        ("Ctrl + M", "Abrir / fechar o painel de mensagens"),
+        ("F1", "Mostrar esta lista de atalhos"),
+        ("Tab / Shift + Tab", "Passar para o próximo / voltar ao anterior botão ou campo"),
+        ("Enter ou Espaço", "Apertar o botão que está com o contorno destacado"),
+        ("Esc", "Na conferência antes de rodar: corrigir (não roda nada)"),
+    ]
+
+    def _ligar_atalhos_teclado(self):
+        chaves = [chave for _grupo, chave, _texto, _dica in self.MENU_LATERAL]
+        for indice, chave in enumerate(chaves[:9], start=1):
+            self.root.bind_all(f"<Control-Key-{indice}>", lambda _e, c=chave: self._ir_para_pagina(c))
+        self.root.bind_all("<Control-m>", lambda _e: self._alternar_gaveta_teclado())
+        self.root.bind_all("<Control-M>", lambda _e: self._alternar_gaveta_teclado())
+        self.root.bind_all("<F1>", lambda _e: self._mostrar_atalhos())
+        # Enter aperta o botão que está com o foco (antes só o Espaço fazia isso).
+        for sequencia in ("<Return>", "<KP_Enter>"):
+            self.root.bind_class("TButton", sequencia, self._enter_no_botao)
+
+    @staticmethod
+    def _enter_no_botao(evento):
+        try:
+            evento.widget.invoke()
+        except tk.TclError:
+            pass
+        return "break"
+
+    def _ir_para_pagina(self, chave):
+        if self.root.grab_current() is not None:
+            return "break"  # uma janela de conferência está aberta
+        self._mostrar_pagina(chave)
+        botao, _marca = self.itens_menu.get(chave, (None, None))
+        if botao is not None:
+            botao.focus_set()  # o foco vai junto, para continuar pelo teclado
+        return "break"
+
+    def _alternar_gaveta_teclado(self):
+        if self.root.grab_current() is None:
+            self._alternar_gaveta()
+            if self.gaveta_aberta:
+                self.texto_log.focus_set()
+        return "break"
+
+    def _mostrar_atalhos(self):
+        if self.root.grab_current() is not None:
+            return "break"
+        messagebox.showinfo(
+            f"{NOME_APP} - Atalhos de teclado",
+            "\n".join(f"{tecla}:  {o_que}" for tecla, o_que in self.ATALHOS_TECLADO),
+        )
+        return "break"
+
+    def _montar_aba_acessibilidade(self):
+        conteudo = _criar_area_rolavel(self.aba_acessibilidade)
+        _criar_cabecalho_aba(
+            conteudo,
+            "♿  Acessibilidade",
+            "Deixe a tela mais fácil de ler e de usar só pelo teclado. As mudanças valem ao "
+            "abrir o Seduc pag de novo (o botão abaixo já reabre para você).",
+            passos=[
+                "Escolha o tamanho das letras.",
+                "Ligue o alto contraste se as cores atuais forem difíceis de distinguir.",
+                "Deixe o contorno de foco ligado para ver onde está o teclado ao usar Tab.",
+                "Clique em \"💾 Salvar e reabrir\".",
+            ],
+        )
+        prefs = acessibilidade.preferencias(self.config)
+
+        cartao_texto = Cartao(conteudo, text="🔠  Tamanho das letras")
+        cartao_texto.pack(fill="x", pady=(0, 22))
+        self.var_tamanho_texto = tk.IntVar(value=prefs["tamanho_texto"])
+        for tamanho in acessibilidade.TAMANHOS_TEXTO:
+            ttk.Radiobutton(
+                cartao_texto, text=acessibilidade.NOMES_TAMANHOS[tamanho],
+                value=tamanho, variable=self.var_tamanho_texto,
+            ).pack(anchor="w")
+
+        cartao_cores = Cartao(conteudo, text="🌓  Cores e foco")
+        cartao_cores.pack(fill="x", pady=(0, 22))
+        self.var_alto_contraste = tk.BooleanVar(value=prefs["alto_contraste"])
+        self.var_foco_visivel = tk.BooleanVar(value=prefs["foco_visivel"])
+        ttk.Checkbutton(cartao_cores, text="Alto contraste (fundo preto, letras brancas, destaque amarelo)",
+                        variable=self.var_alto_contraste).pack(anchor="w")
+        ttk.Checkbutton(cartao_cores, text="Contorno bem visível em quem está com o foco do teclado",
+                        variable=self.var_foco_visivel).pack(anchor="w")
+
+        cartao_atalhos = Cartao(conteudo, text="⌨  Atalhos de teclado")
+        cartao_atalhos.pack(fill="x", pady=(0, 22))
+        grade = ttk.Frame(cartao_atalhos)
+        grade.pack(fill="x")
+        for linha, (tecla, o_que) in enumerate(self.ATALHOS_TECLADO):
+            ttk.Label(grade, text=tecla, style="Campo.TLabel").grid(row=linha, column=0, sticky="nw",
+                                                                    padx=(0, 24), pady=3)
+            rotulo = ttk.Label(grade, text=o_que, wraplength=px(560), justify="left")
+            rotulo._quebra_automatica = True  # quebra fixa: cabe na coluna da direita
+            rotulo.grid(row=linha, column=1, sticky="w", pady=3)
+
+        barra = ttk.Frame(conteudo)
+        barra.pack(fill="x")
+        ttk.Button(barra, text="💾  Salvar e reabrir", style="Principal.TButton",
+                   command=self._salvar_acessibilidade).pack(side="left")
+        self.rotulo_acessibilidade = ttk.Label(barra, text="", style="Instrucao.TLabel")
+        self.rotulo_acessibilidade.pack(side="left", padx=(16, 0))
+
+    def _salvar_acessibilidade(self):
+        self.config[acessibilidade.CHAVE_CONFIG] = acessibilidade.preferencias({
+            acessibilidade.CHAVE_CONFIG: {
+                "tamanho_texto": self.var_tamanho_texto.get(),
+                "alto_contraste": self.var_alto_contraste.get(),
+                "foco_visivel": self.var_foco_visivel.get(),
+            }
+        })
+        salvar_configuracoes(self.config)
+        log_sucesso("Preferências de acessibilidade salvas.")
+        if self.automacao_em_andamento or self.itens_manual_resultados:
+            _configurar(self.rotulo_acessibilidade, style="Aviso.TLabel",
+                        text="✅  Salvo. Feche e abra o Seduc pag quando terminar o que está fazendo para aplicar.")
+            return
+        if not messagebox.askyesno(NOME_APP, "Preferências salvas.\n\nReabrir o Seduc pag agora para aplicar?"):
+            _configurar(self.rotulo_acessibilidade, style="Sucesso.TLabel",
+                        text="✅  Salvo. Vale na próxima vez que o Seduc pag abrir.")
+            return
+        self._reabrir_programa()
+
+    def _reabrir_programa(self):
+        import subprocess
+        ambiente = dict(os.environ)
+        if getattr(sys, "frozen", False):
+            # Amigo.exe (PyInstaller): a nova cópia precisa ser independente
+            # desta (senão usaria a pasta temporária que esta apaga ao fechar).
+            ambiente["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            comando = [sys.executable]
+        else:
+            raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            comando = [sys.executable, os.path.join(raiz, "main_gui.py")]
+        try:
+            subprocess.Popen(comando, env=ambiente, close_fds=True)
+        except Exception:
+            _configurar(self.rotulo_acessibilidade, style="Aviso.TLabel",
+                        text="✅  Salvo. Não consegui reabrir sozinho - feche e abra o Seduc pag.")
+            return
+        remover_ouvinte(self._receber_log)
+        self.root.destroy()
+
 def _ativar_nitidez_windows() -> None:
     """
     Avisa o Windows que o programa sabe desenhar na resolução real da tela.
@@ -4339,10 +5150,35 @@ def _ativar_nitidez_windows() -> None:
             pass
 
 
+def _aplicar_icone(root) -> None:
+    """Ícone do Seduc pag na janela, nas janelas de aviso e na barra de tarefas.
+    Os arquivos ficam em amigo/ (o build_exe.bat leva os dois para dentro do .exe)."""
+    pasta = os.path.dirname(os.path.abspath(__file__))
+    try:
+        # Sem isto o Windows agrupa a janela como "Python" e mostra o ícone dele.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Seduc.Pag")
+    except Exception:
+        pass
+    try:
+        root.iconbitmap(default=os.path.join(pasta, "seduc_pag.ico"))  # Windows: nítido em todos os tamanhos
+    except tk.TclError:
+        pass
+    try:
+        root._icone = tk.PhotoImage(file=os.path.join(pasta, "seduc_pag.png"))  # guardado: senão o Python apaga
+        root.iconphoto(True, root._icone)
+    except tk.TclError:
+        pass
+
+
 def iniciar():
     """Ponto de entrada da interface gráfica (chamado por main_gui.py)."""
     _ativar_nitidez_windows()
     root = tk.Tk()
+    _aplicar_icone(root)
+    try:
+        _aplicar_acessibilidade(acessibilidade.preferencias(carregar_configuracoes()))
+    except Exception:
+        pass  # preferência ilegível nunca impede o programa de abrir
     _aplicar_tema_escuro(root)
     AplicativoAmigo(root)
     root.mainloop()

@@ -1,6 +1,6 @@
 @echo off
 rem ==============================================================================
-rem Amigo - gera o aplicativo executavel (Amigo.exe) com PyInstaller.
+rem Seduc pag - gera o aplicativo executavel (Seduc pag.exe) com PyInstaller.
 rem ==============================================================================
 rem Script sem nenhuma pergunta/pausa no meio (roda do inicio ao fim sozinho).
 rem Grava o resultado em build_status.txt (OK ou FALHOU) e o log completo em
@@ -14,7 +14,7 @@ del /q py_probe.txt >nul 2>nul
 echo Iniciando build em %date% %time% > build.log
 
 echo ==============================================================
-echo Amigo - construindo o aplicativo executavel (Amigo.exe)
+echo Seduc pag - construindo o aplicativo executavel (Seduc pag.exe)
 echo ==============================================================
 echo.
 
@@ -69,27 +69,31 @@ if errorlevel 1 (
     goto fim
 )
 
+rem --clean: apaga o cache da pasta "build" e recompila TUDO. Sem isso, o
+rem PyInstaller as vezes so "confere" o cache e nao gera um Seduc pag.exe novo.
+if exist "build\Seduc pag" rmdir /s /q "build\Seduc pag" >nul 2>nul
+if exist "dist\Seduc pag.exe" del /q "dist\Seduc pag.exe" >nul 2>nul
 echo [3/4] Gerando o executavel (pode levar alguns minutos)...
-!PY_CMD! -m PyInstaller --noconfirm --onefile --windowed --name Amigo --collect-all playwright main_gui.py >>build.log 2>&1
+!PY_CMD! -m PyInstaller --noconfirm --clean --onefile --windowed --name "Seduc pag" --icon "amigo\seduc_pag.ico" --add-data "amigo\seduc_pag.ico;amigo" --add-data "amigo\seduc_pag.png;amigo" --collect-all playwright main_gui.py >>build.log 2>&1
 if errorlevel 1 (
     echo Falha ao gerar o executavel. Veja build.log.
     echo FALHOU: pyinstaller > build_status.txt
     goto fim
 )
 
-echo [4/4] Copiando Amigo.exe para a pasta principal...
-if exist "Amigo.exe" (
-    del /q "Amigo.exe.antigo" >nul 2>nul
-    ren "Amigo.exe" "Amigo.exe.antigo" >nul 2>>build.log
+echo [4/4] Copiando Seduc pag.exe para a pasta principal...
+if exist "Seduc pag.exe" (
+    del /q "Seduc pag.exe.antigo" >nul 2>nul
+    ren "Seduc pag.exe" "Seduc pag.exe.antigo" >nul 2>>build.log
 )
 
 set TENTATIVAS_COPIA=0
 :tentar_copiar_exe
 set /a TENTATIVAS_COPIA+=1
-copy /y "dist\Amigo.exe" "Amigo.exe" >nul 2>>build.log
+copy /y "dist\Seduc pag.exe" "Seduc pag.exe" >nul 2>>build.log
 if not errorlevel 1 goto copiou_exe
 if !TENTATIVAS_COPIA! GEQ 8 (
-    echo Falha ao copiar Amigo.exe para a pasta principal. Veja build.log.
+    echo Falha ao copiar Seduc pag.exe para a pasta principal. Veja build.log.
     echo FALHOU: copiar exe > build_status.txt
     goto fim
 )
@@ -97,11 +101,11 @@ echo   Tentando de novo em instantes... ^(tentativa !TENTATIVAS_COPIA!^)
 timeout /t 3 /nobreak >nul
 goto tentar_copiar_exe
 :copiou_exe
-del /q "Amigo.exe.antigo" >nul 2>nul
+del /q "Seduc pag.exe.antigo" >nul 2>nul
 
 echo.
 echo ==============================================================
-echo CONCLUIDO: Amigo.exe criado com sucesso nesta pasta.
+echo CONCLUIDO: Seduc pag.exe criado com sucesso nesta pasta.
 echo ==============================================================
 echo OK > build_status.txt
 

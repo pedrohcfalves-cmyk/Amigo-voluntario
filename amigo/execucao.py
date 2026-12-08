@@ -88,6 +88,12 @@ def documento_ja_feito(valor, sigla: str) -> bool:
     return bool(regex.fullmatch(str(valor or "").strip()))
 
 
+def linha_no_alvo(numero_linha) -> bool:
+    """False quando estamos refazendo só algumas linhas e esta não é uma delas."""
+    alvo = _estado["alvo"]
+    return alvo is None or numero_linha in alvo
+
+
 def pular_linha(numero_linha, documento_atual="", sigla: str = "") -> bool:
     """Chamada no começo de cada linha, ANTES de qualquer coisa no SIGEF.
     True quando a linha não precisa ser feita nesta execução:

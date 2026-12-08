@@ -9,7 +9,10 @@ from ..constantes import (
     URL_CE_SIGEF, MARCADOR_URL_CE, URL_RASPAR_CE_SIGEF, MARCADOR_URL_RASPAR_CE,
     TIMEOUT_PADRAO_SIGEF, ano_do_exercicio, url_do_exercicio,
 )
-from ..execucao import em_simulacao, informar_progresso, linha_em_execucao, parar_antes_da_linha, pular_linha
+from ..execucao import (
+    documento_ja_feito, em_simulacao, informar_progresso, linha_em_execucao, linha_no_alvo, parar_antes_da_linha,
+    pular_linha, registrar_falha, texto_simulado_problema,
+)
 from ..observacoes import montar_observacao
 from ..excel import atualizar_status, obter_celula, salvar_valor_gerado
 from ..log import log_info, log_sucesso, log_erro, log_aviso
@@ -18,7 +21,9 @@ from ..navegador import (
     abrir_popup, aguardar_pagina_ociosa,
 )
 from ..playwright_compat import sync_playwright, Page, BrowserContext
-from ..utils import formatar_cpf, formatar_valor_br, formatar_valor_centavos, obter_numero_mes_referencia
+from ..utils import (
+    cpf_valido, formatar_cpf, formatar_valor_br, formatar_valor_centavos, normalizar_cpf, obter_numero_mes_referencia,
+)
 
 def _preencher_campos_fixos_ce(page: "Page", config: dict) -> None:
     """
@@ -82,6 +87,16 @@ def _aguardar_resultado_ou_erro_grade(resultado_grade, mensagem_erro,
     return resultado_grade.count() > 0
 
 
+class CpfDivergente(Exception):
+    """A 1ª linha da grade de credores do SIGEF NÃO é o CPF da planilha.
+
+    O SIGEF não filtra pelo CPF exato: quando o CPF pesquisado não existe
+    como credor, a grade lista os CPFs "vizinhos" (os seguintes em ordem
+    numérica). Clicar na 1ª linha sem conferir selecionava outra pessoa.
+    A mensagem já vem pronta para gravar na planilha.
+    """
+
+
 def _selecionar_credor_por_cpf(
     page: "Page",
     context: "BrowserContext",
@@ -103,6 +118,10 @@ def _selecionar_credor_por_cpf(
         False -> a pesquisa não retornou nenhuma linha selecionável na
                  grade (`td.GridLink[onclick*='SelecionarItem']`); a
                  linha deve ser pulada e a automação segue para a próxima.
+
+    Levanta `CpfDivergente` (sem clicar em nada) quando a 1ª linha da grade
+    não é o CPF pesquisado - os dois lados são padronizados com
+    `normalizar_cpf` antes de comparar.
     """
     popup = abrir_popup(context, lambda: page.locator(seletor_botao_pesquisa).click())
 
@@ -130,8 +149,21 @@ def _selecionar_credor_por_cpf(
         page.bring_to_front()
         return False
 
+    # Confere o CPF da 1ª linha ANTES de clicar (1 única leitura do DOM).
+    primeira_linha = resultado_grade.first
+    cpf_sigef = primeira_linha.inner_text().strip()
+    if normalizar_cpf(cpf_sigef) != normalizar_cpf(cpf_formatado):
+        mensagem = (
+            f"CPF DIVERGENTE: planilha {formatar_cpf(cpf_formatado)} x SIGEF "
+            f"{formatar_cpf(cpf_sigef) or '(vazio)'} - credor não selecionado"
+        )
+        log_aviso(f"{mensagem}. Pulando para a próxima linha.")
+        popup.close()
+        page.bring_to_front()
+        raise CpfDivergente(mensagem)
+
     try:
-        resultado_grade.first.click()
+        primeira_linha.click()
     except Exception as erro:
         # Clicar no credor fecha o popup no meio do clique: o Playwright acusa
         # "Target page ... has been closed", mas o credor já foi devolvido à
@@ -222,6 +254,33 @@ def _selecionar_empenho_por_numero(page: "Page", context: "BrowserContext", nume
     return True
 
 
+def cpfs_invalidos_ce(dados, linha_inicial: int, worksheet) -> set:
+    """
+    ANTES de abrir o SIGEF: faz a conta dos dígitos verificadores do CPF de
+    cada linha que esta execução vai fazer. As que não batem são anotadas
+    na coluna da CE (e em "refazer só as com erro") e serão puladas -
+    economiza a pesquisa do credor no SIGEF e não interrompe as outras.
+    Devolve os índices (posição em `dados`) dessas linhas. Linhas já feitas,
+    fora das linhas a refazer ou sem CPF ficam como estavam (o laço da CE
+    trata delas do jeito de sempre).
+    """
+    invalidos = set()
+    for indice, linha in enumerate(dados):
+        numero_linha = linha_inicial + indice
+        cpf = obter_celula(linha, colunas.COL_CE_CPF)
+        if (not cpf or cpf_valido(cpf) or not linha_no_alvo(numero_linha)
+                or documento_ja_feito(obter_celula(linha, colunas.COL_CE_GERADA - 1), "CE")):
+            continue
+        motivo = (f"CPF INVÁLIDO: {formatar_cpf(cpf)} não confere na conta dos dígitos "
+                  f"verificadores - linha pulada, corrija o CPF")
+        log_aviso(f"Linha {numero_linha}: {motivo}.")
+        registrar_falha(numero_linha, motivo)
+        atualizar_status(worksheet, numero_linha, colunas.COL_CE_GERADA,
+                         texto_simulado_problema(motivo) if em_simulacao() else motivo)
+        invalidos.add(indice)
+    return invalidos
+
+
 def ce(dados, config=None, worksheet=None):
     """
     Automação: CE (Manter Despesa Certificada).
@@ -246,6 +305,13 @@ def ce(dados, config=None, worksheet=None):
 
     config = config or {}
     linha_inicial = config.get("linha_inicial", 2)
+
+    invalidos = cpfs_invalidos_ce(dados, linha_inicial, worksheet)
+    if invalidos:
+        log_aviso(f"CE: {len(invalidos)} linha(s) com CPF inválido vão ser puladas (o motivo ficou na coluna da CE).")
+        if len(invalidos) == len(dados):
+            log_aviso("CE: nenhuma linha com CPF válido - o SIGEF nem foi aberto.")
+            return 0
 
     with sync_playwright() as p:
         try:
@@ -276,6 +342,8 @@ def ce(dados, config=None, worksheet=None):
                 break
             if pular_linha(linha_inicial + indice, obter_celula(linha, colunas.COL_CE_GERADA - 1), "CE"):
                 continue  # já feita (ou fora das linhas a refazer): nem abre o SIGEF
+            if indice in invalidos:
+                continue  # CPF não confere na conta: já anotado antes de abrir o SIGEF
             with linha_em_execucao("CE", worksheet, linha_inicial + indice, colunas.COL_CE_GERADA, indice + 1, len(dados)) as execucao_linha:
                 numero_linha = linha_inicial + indice
                 cpf = obter_celula(linha, colunas.COL_CE_CPF)
@@ -287,7 +355,14 @@ def ce(dados, config=None, worksheet=None):
 
                 execucao_linha.tentando()
                 try:
-                    if not _selecionar_credor_por_cpf(page, context, formatar_cpf(cpf)):
+                    try:
+                        if not _selecionar_credor_por_cpf(page, context, formatar_cpf(cpf)):
+                            continue
+                    except CpfDivergente as divergencia:
+                        # Na simulação quem grava o motivo é o `linha_em_execucao`
+                        # (a partir do aviso acima) - evita escrever duas vezes.
+                        if not em_simulacao():
+                            atualizar_status(worksheet, numero_linha, colunas.COL_CE_GERADA, str(divergencia))
                         continue
 
                     # Requisito obrigatório: manter `press_sequentially()`
@@ -445,9 +520,13 @@ def raspar_ce(dados, config=None, worksheet=None):
             try:
                 # Mesmo popup de busca de credor da CE, só muda o botão
                 # que o abre nesta tela (#txtCdCredor_BtnPesquisa).
-                if not _selecionar_credor_por_cpf(
-                    page, context, formatar_cpf(cpf), seletor_botao_pesquisa="#txtCdCredor_BtnPesquisa"
-                ):
+                try:
+                    if not _selecionar_credor_por_cpf(
+                        page, context, formatar_cpf(cpf), seletor_botao_pesquisa="#txtCdCredor_BtnPesquisa"
+                    ):
+                        continue
+                except CpfDivergente as divergencia:
+                    atualizar_status(worksheet, numero_linha, colunas.COL_CE_GERADA, str(divergencia))
                     continue
 
                 botao_confirmar.click()

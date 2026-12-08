@@ -1,6 +1,6 @@
 @echo off
 rem ==============================================================================
-rem Amigo - Automacoes SIGEF (atalho de duplo clique)
+rem Seduc pag - Automacoes SIGEF (atalho de duplo clique)
 rem ==============================================================================
 rem Abre a interface grafica do sistema. Na primeira vez, o proprio aplicativo
 rem baixa/instala automaticamente o que faltar (pacotes Python, navegador do
@@ -23,5 +23,5 @@ where pythonw >nul 2>nul
 if errorlevel 1 (
     python main_gui.py
 ) else (
-    start "Amigo" pythonw main_gui.py
+    start "Seduc pag" pythonw main_gui.py
 )

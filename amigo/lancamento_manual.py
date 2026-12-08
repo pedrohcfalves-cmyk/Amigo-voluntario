@@ -32,7 +32,12 @@ planilha continua intocada.
 Este módulo não conhece nada de Tkinter - a aba "Lançamento Manual"
 (amigo/gui.py) só chama as funções daqui.
 """
+import csv
+import io
 import re
+import unicodedata
+import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Callable, Dict, List, Optional, Tuple
@@ -43,7 +48,7 @@ from .constantes import REGEX_DOCUMENTO_OB, REGEX_DOCUMENTO_PP
 from .execucao import eh_simulado
 from .log import adicionar_ouvinte, log_erro, log_info, log_sucesso, remover_ouvinte
 from .observacoes import CHAVES_CONFIG_OBSERVACAO
-from .utils import latinizar_homoglifos
+from .utils import cpf_valido, latinizar_homoglifos
 
 # Os 6 dados que o usuário digita, na ordem em que aparecem na tela.
 CAMPOS_LANCAMENTO = ["cpf", "ne", "banco", "agencia", "conta", "valor"]
@@ -84,26 +89,13 @@ def _limpar(texto) -> str:
     return re.sub(r"\s+", "", texto).upper()
 
 
-def _cpf_valido(digitos: str) -> bool:
-    """Confere os 2 dígitos verificadores do CPF - pega a maioria dos
-    erros de digitação (um número trocado ou dois números invertidos)."""
-    if len(digitos) != 11 or digitos == digitos[0] * 11:
-        return False
-    for tamanho in (9, 10):
-        soma = sum(int(digitos[i]) * (tamanho + 1 - i) for i in range(tamanho))
-        digito = (soma * 10) % 11 % 10
-        if digito != int(digitos[tamanho]):
-            return False
-    return True
-
-
 def padronizar_cpf(texto) -> Tuple[str, str]:
     digitos = re.sub(r"\D", "", _limpar(texto))
     if not digitos:
         raise ValueError("Digite o CPF.")
     if len(digitos) != 11:
         raise ValueError(f"O CPF precisa ter 11 números - você digitou {len(digitos)}.")
-    if not _cpf_valido(digitos):
+    if not cpf_valido(digitos):
         raise ValueError("Este CPF não existe. Confira se algum número foi digitado errado.")
     exibicao = f"{digitos[0:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
     return digitos, exibicao
@@ -259,6 +251,136 @@ def montar_item(textos: Dict[str, str]) -> Tuple[Optional[dict], Dict[str, str]]
     return item, {}
 
 
+# ==============================================================================
+# TABELA DA TELA: TEXTO COLADO DO EXCEL E ARQUIVO .XLSX
+# ==============================================================================
+# Viram uma lista de linhas (listas de textos). Cada célula depois passa
+# pela mesma padronização dos campos digitados (`montar_item`).
+
+def linhas_de_texto_colado(texto) -> List[List[str]]:
+    """Texto copiado do Excel/Google Planilhas: colunas separadas por Tab e
+    linhas por Enter (célula com Enter vem entre aspas). Linhas vazias saem."""
+    texto = str(texto or "").replace("\r\n", "\n").replace("\r", "\n")
+    linhas = csv.reader(io.StringIO(texto), delimiter="\t")
+    return [[celula.strip() for celula in linha] for linha in linhas if any(c.strip() for c in linha)]
+
+
+_XLSX_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_XLSX_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+
+def _numero_xlsx_para_texto(texto: str) -> str:
+    """Número guardado no .xlsx -> como a pessoa escreveria: 1400.5 -> "1400,50",
+    52998224725.0 / 5.2998224725E10 -> "52998224725"."""
+    try:
+        numero = float(texto)
+    except ValueError:
+        return texto
+    if numero.is_integer() and abs(numero) < 1e15:
+        return str(int(numero))
+    return f"{numero:.2f}".replace(".", ",")
+
+
+def _indice_coluna_xlsx(referencia: str) -> int:
+    """"A1" -> 0, "D7" -> 3, "AB2" -> 27."""
+    indice = 0
+    for letra in re.match(r"[A-Z]+", referencia.upper()).group(0):
+        indice = indice * 26 + ord(letra) - 64
+    return indice - 1
+
+
+def _caminho_primeira_aba_xlsx(pacote: zipfile.ZipFile) -> str:
+    try:
+        livro = ET.fromstring(pacote.read("xl/workbook.xml"))
+        id_aba = livro.find(f"{_XLSX_NS}sheets/{_XLSX_NS}sheet").get(f"{_XLSX_REL}id")
+        relacoes = ET.fromstring(pacote.read("xl/_rels/workbook.xml.rels"))
+        alvo = next(r.get("Target") for r in relacoes if r.get("Id") == id_aba)
+        return alvo.lstrip("/") if alvo.startswith("/") else "xl/" + alvo
+    except Exception:
+        return "xl/worksheets/sheet1.xml"
+
+
+def linhas_de_xlsx(caminho: str) -> List[List[str]]:
+    """Lê a 1ª aba de um .xlsx (só a biblioteca padrão: nada a instalar).
+    Levanta ValueError se o arquivo não for um .xlsx que dê para ler."""
+    try:
+        with zipfile.ZipFile(caminho) as pacote:
+            compartilhados = []
+            if "xl/sharedStrings.xml" in pacote.namelist():
+                raiz = ET.fromstring(pacote.read("xl/sharedStrings.xml"))
+                compartilhados = ["".join(t.text or "" for t in si.iter(f"{_XLSX_NS}t"))
+                                  for si in raiz.findall(f"{_XLSX_NS}si")]
+            aba = ET.fromstring(pacote.read(_caminho_primeira_aba_xlsx(pacote)))
+    except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as erro:
+        raise ValueError(f"Não foi possível ler o arquivo como planilha .xlsx ({erro}).")
+
+    linhas = []
+    for linha in aba.iter(f"{_XLSX_NS}row"):
+        celulas = {}
+        for celula in linha.findall(f"{_XLSX_NS}c"):
+            referencia = celula.get("r")
+            coluna = _indice_coluna_xlsx(referencia) if referencia else len(celulas)
+            tipo, valor = celula.get("t"), celula.find(f"{_XLSX_NS}v")
+            if tipo == "inlineStr":
+                texto = "".join(t.text or "" for t in celula.iter(f"{_XLSX_NS}t"))
+            elif valor is None or valor.text is None:
+                texto = ""
+            elif tipo == "s":
+                texto = compartilhados[int(valor.text)]
+            elif tipo in (None, "n"):
+                texto = _numero_xlsx_para_texto(valor.text)
+            else:  # "str" (fórmula), "b", "e"
+                texto = valor.text
+            celulas[coluna] = texto.strip()
+        if any(celulas.values()):
+            linhas.append([celulas.get(i, "") for i in range(max(celulas) + 1)])
+    return linhas
+
+
+# Títulos de coluna reconhecidos (sem acento, minúsculo, só letras).
+_APELIDOS_COLUNAS = [
+    ("cpf", ("cpf",)),
+    ("ne", ("empenho", "ne")),
+    ("valor", ("valor",)),
+    ("banco", ("banco",)),
+    ("agencia", ("agencia", "ag")),
+    ("conta", ("conta",)),
+]
+
+
+def _campo_do_titulo(titulo) -> Optional[str]:
+    texto = unicodedata.normalize("NFKD", str(titulo or "")).encode("ascii", "ignore").decode()
+    texto = re.sub(r"[^a-z]", "", texto.lower())
+    for campo, nomes in _APELIDOS_COLUNAS:
+        # Nomes curtos ("ne", "ag") só valem sozinhos: "ne" está dentro de "nome".
+        if any(texto == nome or (len(nome) >= 3 and nome in texto) for nome in nomes):
+            return campo
+    return None
+
+
+def separar_cabecalho(linhas: List[List[str]]) -> Tuple[Optional[Dict[int, str]], List[List[str]]]:
+    """Se a 1ª linha for de títulos (2 ou mais reconhecidos: CPF, Empenho,
+    Valor, Banco, Agência, Conta), devolve ({posição: campo}, demais linhas);
+    senão (None, linhas) - aí as colunas valem pela posição."""
+    if not linhas:
+        return None, linhas
+    mapa = {}
+    for posicao, titulo in enumerate(linhas[0]):
+        campo = _campo_do_titulo(titulo)
+        if campo and campo not in mapa.values():
+            mapa[posicao] = campo
+    return (mapa, linhas[1:]) if len(mapa) >= 2 else (None, linhas)
+
+
+def ajustar_celula_colada(campo: str, texto) -> str:
+    """O Excel come o zero da frente do CPF guardado como número
+    (01234567890 -> 1234567890): devolve os 11 números."""
+    texto = str(texto or "").strip()
+    if campo == "cpf" and texto.isdigit() and 9 <= len(texto) < 11:
+        return texto.zfill(11)
+    return texto
+
+
 def parametros_faltando(config: dict) -> List[str]:
     """Nomes (amigáveis) dos parâmetros obrigatórios ainda vazios."""
     return [rotulo for chave, rotulo in PARAMETROS_OBRIGATORIOS if not str(config.get(chave) or "").strip()]
@@ -272,6 +394,21 @@ def parametros_faltando(config: dict) -> List[str]:
 # ficam em config.json na chave abaixo, e nunca mexem nos parâmetros da
 # automação da planilha ("data", "processo", "mes_referencia").
 CHAVE_CONFIG_PARAMETROS_MANUAL = "parametros_lancamento_manual"
+# "sim" = a etapa PP do Sem planilha é a PP Ordem Cronológica (motivo,
+# justificativa e natureza vêm da tela Parâmetros); "" = a PP normal.
+CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL = "pp_ordem_cronologica"
+
+
+# "sim" = a etapa OB é a Ordem Bancária unitária (1 OB por PP); "" = em lote.
+CHAVE_OB_UNITARIA_MANUAL = "ob_unitaria"
+
+
+def usa_pp_ordem_cronologica(config: dict) -> bool:
+    return str((config or {}).get(CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL) or "") == "sim"
+
+
+def usa_ob_unitaria(config: dict) -> bool:
+    return str((config or {}).get(CHAVE_OB_UNITARIA_MANUAL) or "") == "sim"
 
 
 def padronizar_data(texto) -> Tuple[str, str]:
@@ -362,6 +499,7 @@ def parametros_manuais_salvos(config: dict) -> Dict[str, str]:
     if not isinstance(salvos, dict):
         salvos = {}
     chaves = list(PADRONIZADORES_PARAMETROS) + list(CHAVES_CONFIG_OBSERVACAO.values())
+    chaves += [CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL, CHAVE_OB_UNITARIA_MANUAL]
     return {chave: str(salvos.get(chave) or "") for chave in chaves}
 
 
@@ -377,6 +515,8 @@ def montar_parametros_manuais(textos: Dict[str, str]) -> Tuple[Optional[Dict[str
     # Textos de observação: vazio = texto padrão (ver amigo.observacoes).
     for chave in CHAVES_CONFIG_OBSERVACAO.values():
         parametros[chave] = str(textos.get(chave) or "").strip()
+    parametros[CHAVE_PP_ORDEM_CRONOLOGICA_MANUAL] = "sim" if usa_pp_ordem_cronologica(textos) else ""
+    parametros[CHAVE_OB_UNITARIA_MANUAL] = "sim" if usa_ob_unitaria(textos) else ""
     return (None, erros) if erros else (parametros, {})
 
 
@@ -476,12 +616,14 @@ ETAPA_CANCELAR_NL = "CANCELAR_NL"
 ETAPA_CANCELAR_CE = "CANCELAR_CE"
 
 
-def _funcoes_das_etapas():
+def _funcoes_das_etapas(config: dict = None):
     """Import tardio: as automações puxam o Playwright, que só é preciso
     quando o usuário realmente manda rodar (e assim os testes deste
-    módulo conseguem trocar as funções por simulações)."""
-    from .automacoes import ce, gerar_ob, nl, pp
-    return {"CE": ce, "NL": nl, "PP": pp, "OB": gerar_ob}
+    módulo conseguem trocar as funções por simulações). A PP é a normal
+    ou a Ordem Cronológica, conforme a escolha da tela."""
+    from .automacoes import ce, gerar_ob, gerar_ob_unitaria, nl, pp, pp_ordem_cronologica
+    return {"CE": ce, "NL": nl, "PP": pp_ordem_cronologica if usa_pp_ordem_cronologica(config) else pp,
+            "OB": gerar_ob_unitaria if usa_ob_unitaria(config) else gerar_ob}
 
 
 def _coluna_de_saida(etapa: str) -> int:
@@ -591,7 +733,7 @@ def executar_cadeia(
     `ao_iniciar_etapa(etapa)` e `ao_terminar_etapa(etapa, ok, texto)` são
     avisos para a tela acompanhar o andamento.
     """
-    funcoes = funcoes or _funcoes_das_etapas()
+    funcoes = funcoes or _funcoes_das_etapas(config)
     cpf = item["exibicao"]["cpf"]
     item.update({"situacao": "andamento", "etapa_parada": "", "motivo": ""})
 

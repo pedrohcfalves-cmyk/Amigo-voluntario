@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Pedro Henrique Carpina Farias Alves. Todos os direitos reservados.
 # Software proprietário: uso, cópia, modificação e distribuição somente com
 # autorização por escrito do titular. Veja o arquivo LICENSE.
-"""Automação Gerar OB (Ordem Bancária, lote de 30 em 30), Raspar OB e Confirmar OB."""
+"""Automações Ordem Bancária em lote (30 PPs por OB), Ordem Bancária unitária (1 PP por OB),
+Raspar OB e Confirmar OB."""
 import time
 from typing import List, Optional
 
@@ -9,7 +10,7 @@ from .. import colunas
 from ..constantes import (
     URL_OB_SIGEF, MARCADOR_URL_OB, TIMEOUT_PADRAO_SIGEF, TIMEOUT_CLIQUE_GRADE,
     TENTATIVAS_CLIQUE_GRADE, TAMANHO_LOTE_OB, MAX_PAGINAS_LOTE_OB, REGEX_APENAS_DIGITOS,
-    REGEX_DOCUMENTO_OB, ano_do_exercicio, url_do_exercicio,
+    REGEX_DOCUMENTO_OB, DOMINIO_SIGEF, ano_do_exercicio, url_do_exercicio,
 )
 from ..execucao import (
     eh_simulado, em_simulacao, informar_progresso, parada_pedida, texto_simulado_ok,
@@ -18,8 +19,8 @@ from ..execucao import (
 from ..observacoes import montar_observacao
 from ..excel import obter_celula, atualizar_status, salvar_valor_gerado
 from ..log import log_info, log_sucesso, log_erro, log_aviso
-from ..navegador import pausa_polling, conectar_e_obter_pagina_sigef, aguardar_pagina_estavel, fechar_paginas, abrir_popup
-from ..playwright_compat import sync_playwright, Page, BrowserContext
+from ..navegador import pausa_polling, conectar_e_obter_pagina_sigef, aguardar_pagina_estavel, fechar_paginas
+from ..playwright_compat import sync_playwright, Page, BrowserContext, PlaywrightTimeoutError
 from ..utils import formatar_cpf, formatar_valor_br
 from .nl import _valor_br_para_float
 from .pp import _valor_planilha_para_float
@@ -181,7 +182,8 @@ def _abastecer_lote_ob(dados: List, cursor: int, linha_inicial: int,
     return pendentes, cursor
 
 
-def _montar_lote_ob(popup: "Page", dados: List, cursor: int, linha_inicial: int, worksheet) -> tuple:
+def _montar_lote_ob(popup: "Page", dados: List, cursor: int, linha_inicial: int, worksheet,
+                    tamanho_lote: int = TAMANHO_LOTE_OB) -> tuple:
     """
     Monta e marca (via checkbox) até `TAMANHO_LOTE_OB` itens confirmados
     na grade `popup`, avançando páginas (`_avancar_pagina_ob`) e repondo
@@ -206,7 +208,7 @@ def _montar_lote_ob(popup: "Page", dados: List, cursor: int, linha_inicial: int,
         5. limite de segurança `MAX_PAGINAS_LOTE_OB` atingido.
     """
     confirmados: List[dict] = []
-    pendentes, cursor = _abastecer_lote_ob(dados, cursor, linha_inicial, [], TAMANHO_LOTE_OB)
+    pendentes, cursor = _abastecer_lote_ob(dados, cursor, linha_inicial, [], tamanho_lote)
     paginas_vistas = set()
 
     while True:
@@ -238,12 +240,12 @@ def _montar_lote_ob(popup: "Page", dados: List, cursor: int, linha_inicial: int,
             confirmados.append(item)
         pendentes = ainda_pendentes
 
-        if len(confirmados) >= TAMANHO_LOTE_OB:
+        if len(confirmados) >= tamanho_lote:
             cursor -= len(pendentes)  # devolve o que sobrou (não tentado) para o próximo lote
             break
 
         pendentes, cursor = _abastecer_lote_ob(
-            dados, cursor, linha_inicial, pendentes, TAMANHO_LOTE_OB - len(confirmados)
+            dados, cursor, linha_inicial, pendentes, tamanho_lote - len(confirmados)
         )
 
         if not pendentes:
@@ -306,13 +308,43 @@ def _garantir_cabecalho_ob(page: "Page", config: dict) -> None:
     _preencher_cabecalho_ob(page, config)
 
 
+# Até quando esperar o popup NOVO do "Adicionar" antes de procurar uma janela
+# reaproveitada pelo SIGEF (ver `_abrir_popup_pesquisa_ob`).
+TIMEOUT_POPUP_NOVO_OB = 10000  # 10s
+
+
+def _popups_sigef(page: "Page", context: "BrowserContext") -> list:
+    """As janelas do SIGEF abertas além da tela principal da OB."""
+    return [aba for aba in context.pages
+            if aba is not page and not aba.is_closed() and DOMINIO_SIGEF in (aba.url or "").lower()]
+
+
 def _abrir_popup_pesquisa_ob(page: "Page", context: "BrowserContext") -> "Page":
     """Clica em 'Adicionar' e preenche a pesquisa do popup (Unidade
     Gestora, Gestão, Id de Uso e Fonte) - mesmos 4 campos para TODOS os
     lotes, refeitos a cada popup novo (o SIGEF não guarda isso de um
-    popup para o outro)."""
-    popup = abrir_popup(context, lambda: page.locator("#btnAdicionar").click())
+    popup para o outro).
 
+    Com uma janela do SIGEF já aberta (popup de um lote que falhou, ou de
+    uma etapa anterior - no Sem planilha a OB vem logo depois da PP), o
+    SIGEF CARREGA a pesquisa nessa janela em vez de abrir uma nova: o
+    `expect_page()` não recebia "página nova" nenhuma e a automação ficava
+    parada com o popup na tela. Por isso: fecha as sobras antes de clicar e,
+    se mesmo assim nenhuma janela nova aparecer, usa a que o SIGEF reaproveitou."""
+    fechar_paginas(_popups_sigef(page, context))
+    log_info("OB: abrindo a pesquisa de lançamentos (Adicionar)...")
+    try:
+        with context.expect_page(timeout=TIMEOUT_POPUP_NOVO_OB) as popup_info:
+            page.locator("#btnAdicionar").click()
+        popup = popup_info.value
+    except PlaywrightTimeoutError:
+        sobras = _popups_sigef(page, context)
+        if not sobras:
+            raise RuntimeError("o SIGEF não abriu a janela de pesquisa ao clicar em Adicionar")
+        popup = sobras[-1]
+        log_aviso("OB: o SIGEF abriu a pesquisa numa janela que já existia - usando essa janela.")
+
+    popup.locator("#txtUnidadeGestora").wait_for(state="visible", timeout=TIMEOUT_PADRAO_SIGEF)
     popup.locator("#txtUnidadeGestora").fill("160001")
     popup.locator("#txtGestao_SIGEFPesquisa").fill("0001")
     popup.locator("#txtIdUso").fill("1")
@@ -325,8 +357,21 @@ def _abrir_popup_pesquisa_ob(page: "Page", context: "BrowserContext") -> "Page":
 def _confirmar_lote_no_popup_ob(popup: "Page") -> None:
     botao_confirmar = popup.locator("#btnConfirmar")
     botao_confirmar.wait_for(state="visible", timeout=TIMEOUT_PADRAO_SIGEF)
+    log_info("OB: confirmando os itens marcados na pesquisa...")
     botao_confirmar.click()
-    popup.wait_for_event("close", timeout=TIMEOUT_PADRAO_SIGEF)
+    if popup.is_closed():
+        return  # fechou durante o clique: o evento "close" já passou
+    try:
+        popup.wait_for_event("close", timeout=TIMEOUT_PADRAO_SIGEF)
+    except Exception:
+        motivo = ""
+        try:
+            erro = popup.locator("td.SIGEFMensagemErro")
+            motivo = erro.first.inner_text().strip() if erro.count() else ""
+        except Exception:
+            pass
+        raise RuntimeError("a janela de pesquisa não fechou depois de Confirmar"
+                           + (f" (SIGEF: {motivo})" if motivo else ""))
 
 
 def _confirmar_ob_e_capturar_numero(page: "Page") -> Optional[str]:
@@ -377,8 +422,19 @@ def _limpar_para_proximo_lote_ob(page: "Page") -> None:
 
 
 def gerar_ob(dados, config=None, worksheet=None):
+    """Ordem Bancária em lote: 1 OB para até `TAMANHO_LOTE_OB` (30) PPs. Ver `_executar_ob`."""
+    return _executar_ob(dados, config, worksheet, TAMANHO_LOTE_OB, "Ordem Bancária em lote")
+
+
+def gerar_ob_unitaria(dados, config=None, worksheet=None):
+    """Ordem Bancária unitária: 1 OB para cada PP - o mesmo caminho e as mesmas
+    conferências (PP, CPF e valor na grade) da OB em lote, com lote de 1."""
+    return _executar_ob(dados, config, worksheet, 1, "Ordem Bancária unitária")
+
+
+def _executar_ob(dados, config, worksheet, tamanho_lote: int, nome: str):
     """
-    Automação: Gerar OB (lote de 30 em 30) - tela "Manter Ordem Bancária",
+    Automação: Ordem Bancária (lote de `tamanho_lote`: 30 na OB em lote, 1 na unitária) - tela "Manter Ordem Bancária",
     fluxo Descentralizada (Tipo de OB "2").
 
     Em vez de abrir 1 popup de pesquisa por linha da planilha (fluxo de
@@ -425,7 +481,7 @@ def gerar_ob(dados, config=None, worksheet=None):
         return
 
     if not dados:
-        log_aviso("Nenhuma linha para processar na automação Gerar OB.")
+        log_aviso(f"Nenhuma linha para processar na automação {nome}.")
         return
 
     config = config or {}
@@ -463,7 +519,7 @@ def gerar_ob(dados, config=None, worksheet=None):
                 log_erro(f"Não foi possível abrir a pesquisa de lançamentos: {erro}")
                 break
 
-            confirmados, cursor = _montar_lote_ob(popup, dados, cursor, linha_inicial, worksheet)
+            confirmados, cursor = _montar_lote_ob(popup, dados, cursor, linha_inicial, worksheet, tamanho_lote)
 
             if not confirmados:
                 log_aviso("Nenhum item confirmado neste lote; nada para submeter.")
@@ -496,6 +552,7 @@ def gerar_ob(dados, config=None, worksheet=None):
                 log_erro(f"Falha ao confirmar o lote no popup de pesquisa: {erro}")
                 for item in confirmados:
                     _anotar_falha_ob(worksheet, item, f"Falha ao confirmar o lote no popup: {erro}")
+                fechar_paginas([popup])  # aberto, ele "prenderia" o Adicionar do próximo lote
                 page.bring_to_front()
                 continue
 
@@ -516,7 +573,7 @@ def gerar_ob(dados, config=None, worksheet=None):
 
         informar_progresso(len(dados), len(dados))
         log_sucesso(
-            f"Automação 'Gerar OB' concluída: {total_obs} OB(s) gerada(s), "
+            f"Automação '{nome}' concluída: {total_obs} OB(s) gerada(s), "
             f"{total_itens_confirmados} item(ns) confirmados de {len(dados)} linha(s) da planilha."
         )
         # "processados" = itens (linhas) confirmados em alguma OB - mesma

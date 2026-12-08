@@ -124,6 +124,7 @@ def pasta_perfil_chrome_depuracao() -> str:
     entre uma abertura e outra.
     """
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    # "Amigo" = nome antigo do app; mantido para não perder o login salvo do SIGEF.
     return os.path.join(base, "Amigo", "chrome-depuracao")
 
 
@@ -219,7 +220,7 @@ def conectar_navegador_sigef(playwright):
     except Exception:
         raise Exception(
             "Chrome em modo de depuração não encontrado.\n"
-            "Na tela Início do Amigo, clique em \"Abrir Chrome (SIGEF)\", entre com sua conta "
+            "Na tela Início do Seduc pag, clique em \"Abrir Chrome (SIGEF)\", entre com sua conta "
             "e tente de novo."
         )
     return browser
@@ -511,6 +512,21 @@ def _marcar_pagina(page: "Page") -> None:
     page.evaluate("() => { window.__amigoMarca = true; }")
 
 
+def marcar_pagina(page: "Page") -> None:
+    """Versão pública de `_marcar_pagina`: depois, `pagina_recarregou(page)` diz
+    se a página foi recarregada (postback concluído) desde a marca."""
+    _marcar_pagina(page)
+
+
+def pagina_recarregou(page: "Page") -> bool:
+    """Uma consulta só: a página recarregou desde `marcar_pagina` e já terminou
+    de carregar? False também no meio da recarga."""
+    try:
+        return bool(page.evaluate("() => document.readyState === 'complete' && !window.__amigoMarca"))
+    except Exception:
+        return False
+
+
 @cronometrado("espera: recarga da página (postback)")
 def _aguardar_recarga(page: "Page", timeout: int) -> bool:
     """Espera a marca de `_marcar_pagina` sumir com a página já carregada
@@ -641,19 +657,25 @@ def aguardar_campo_com_valor_por_id(page: "Page", padrao_id: str,
     prazo = inicio + (timeout / 1000)
 
     while time.monotonic() < prazo:
-        try:
-            preenchido = page.evaluate("""
-                padrao => [...document.querySelectorAll("input[type=text]")]
-                    .some(campo => new RegExp(padrao, "i").test(campo.id)
-                                   && campo.value.trim() !== "")
-            """, padrao_id)
-            if preenchido:
-                return True
-        except Exception:
-            pass
+        if campo_com_valor_por_id(page, padrao_id):
+            return True
         pausa_polling(inicio)
 
     return False
+
+
+def campo_com_valor_por_id(page: "Page", padrao_id: str) -> bool:
+    """Uma consulta só (sem esperar) do critério de `aguardar_campo_com_valor_por_id`:
+    há campo de texto cujo `id` casa com `padrao_id` e que está preenchido?
+    False também quando a página está no meio de uma recarga."""
+    try:
+        return bool(page.evaluate("""
+            padrao => [...document.querySelectorAll("input[type=text]")]
+                .some(campo => new RegExp(padrao, "i").test(campo.id)
+                               && campo.value.trim() !== "")
+        """, padrao_id))
+    except Exception:
+        return False
 
 
 def aguardar_campo_preenchido(campo, valor_esperado: str,

@@ -214,7 +214,7 @@ class TesteRegistro(TesteIsolado):
         self.assertEqual(CATEGORIA_POR_PROGRAMA["Cancelar CE"], "CE")
 
     def test_numeracao_continua_contigua(self):
-        self.assertEqual(sorted(PROGRAMAS), list(range(1, 14)))
+        self.assertEqual(sorted(PROGRAMAS), list(range(1, 15)))
 
 
 class TesteColunasRetrateis(_Base):
